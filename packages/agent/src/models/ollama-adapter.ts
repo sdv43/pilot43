@@ -85,10 +85,12 @@ function toOllamaTools(tools: CompletionConfig["tools"]) {
 
 export class OllamaAdapter implements ModelAdapter {
   private client: Ollama
+  private host: string
   private modelName: string
 
   constructor(provider: OllamaModelProvider, modelName: string) {
-    this.client = new Ollama({ host: provider.settings.host })
+    this.host = provider.settings.host
+    this.client = new Ollama({ host: this.host })
     this.modelName = modelName
   }
 
@@ -101,7 +103,23 @@ export class OllamaAdapter implements ModelAdapter {
       (config?.reasoningEffort === "none" ? false : undefined) ??
       true
 
-    const stream = await this.client.chat({
+    const signal = config?.signal
+    // The SDK can only abort a stream it already returned, which for a model
+    // that is still loading may take minutes, so requests get the signal here.
+    const client = signal
+      ? new Ollama({
+          fetch: (input, init) =>
+            fetch(input, {
+              ...init,
+              signal: init?.signal
+                ? AbortSignal.any([init.signal, signal])
+                : signal,
+            }),
+          host: this.host,
+        })
+      : this.client
+
+    const stream = await client.chat({
       model: this.modelName,
       messages: messages.map((message) => toOllamaMessage(message)),
       stream: true,
@@ -114,70 +132,50 @@ export class OllamaAdapter implements ModelAdapter {
       ...(config?.tools ? { tools: toOllamaTools(config.tools) } : {}),
     })
 
-    const onAbort = () => {
-      if (typeof (stream as { abort?: () => void }).abort === "function") {
-        ;(stream as { abort: () => void }).abort()
+    // Ollama emits tool calls per chunk, while consumers expect the
+    // cumulative list (like the OpenAI-style adapters), so accumulate here.
+    const accumulatedToolCalls: ChatToolCall[] = []
+
+    for await (const chunk of stream) {
+      const newToolCalls = chunk.message.tool_calls ?? []
+      for (const toolCall of newToolCalls) {
+        accumulatedToolCalls.push({
+          arguments: JSON.stringify(toolCall.function.arguments ?? {}),
+          id: crypto.randomUUID(),
+          name: toolCall.function.name,
+        })
       }
-    }
+      const toolCalls = accumulatedToolCalls.length
+        ? [...accumulatedToolCalls]
+        : undefined
 
-    if (config?.signal) {
-      if (config.signal.aborted) {
-        onAbort()
-      } else {
-        config.signal.addEventListener("abort", onAbort, { once: true })
+      const thoughts = chunk.message.thinking ?? ""
+
+      if (
+        !chunk.message.content &&
+        !chunk.done &&
+        !newToolCalls.length &&
+        !thoughts
+      ) {
+        continue
       }
-    }
 
-    try {
-      // Ollama emits tool calls per chunk, while consumers expect the
-      // cumulative list (like the OpenAI-style adapters), so accumulate here.
-      const accumulatedToolCalls: ChatToolCall[] = []
-
-      for await (const chunk of stream) {
-        const newToolCalls = chunk.message.tool_calls ?? []
-        for (const toolCall of newToolCalls) {
-          accumulatedToolCalls.push({
-            arguments: JSON.stringify(toolCall.function.arguments ?? {}),
-            id: crypto.randomUUID(),
-            name: toolCall.function.name,
-          })
-        }
-        const toolCalls = accumulatedToolCalls.length
-          ? [...accumulatedToolCalls]
-          : undefined
-
-        const thoughts = chunk.message.thinking ?? ""
-
-        if (
-          !chunk.message.content &&
-          !chunk.done &&
-          !newToolCalls.length &&
-          !thoughts
-        ) {
-          continue
-        }
-
-        yield {
-          content: chunk.message.content,
-          done: chunk.done,
-          ...(chunk.done && toFinishReason(chunk.done_reason)
-            ? { finishReason: toFinishReason(chunk.done_reason) }
-            : {}),
-          ...(chunk.done
-            ? {
-                usage: {
-                  completionTokens: chunk.eval_count,
-                  promptTokens: chunk.prompt_eval_count,
-                },
-              }
-            : {}),
-          ...(toolCalls ? { toolCalls } : {}),
-          ...(thoughts ? { thoughts } : {}),
-        }
-      }
-    } finally {
-      if (config?.signal) {
-        config.signal.removeEventListener("abort", onAbort)
+      yield {
+        content: chunk.message.content,
+        done: chunk.done,
+        ...(chunk.done && toFinishReason(chunk.done_reason)
+          ? { finishReason: toFinishReason(chunk.done_reason) }
+          : {}),
+        ...(chunk.done
+          ? {
+              usage: {
+                completionTokens: chunk.eval_count,
+                promptTokens: chunk.prompt_eval_count,
+              },
+            }
+          : {}),
+        ...(toolCalls ? { toolCalls } : {}),
+        ...(thoughts ? { thoughts } : {}),
       }
     }
   }

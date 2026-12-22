@@ -21,6 +21,7 @@ import type {
 
 import { MessageRunStoppedError } from "./errors"
 import { parseToolArguments, validateToolArguments } from "./executors/shared"
+import { untilAborted } from "./until-aborted"
 
 export interface ToolCallsExecution {
   chatId: Chat["id"]
@@ -69,6 +70,13 @@ export const defaultToolTimeoutMs = 120_000
 /** Result recorded for a call the user denied. */
 export const deniedToolResult = {
   error: "The user denied this tool call.",
+  ok: false,
+}
+
+/** Result recorded for a call that never finished before the run ended. */
+export const interruptedToolResult = {
+  error:
+    "The call was interrupted before it finished. It may or may not have taken effect; check before making it again.",
   ok: false,
 }
 
@@ -130,8 +138,8 @@ export async function getToolInstructions(
  * order. Validation and execution errors are captured per call so one failure
  * never aborts the whole batch.
  *
- * Returns `stopped: true` when the run was stopped while a tool waited for the
- * user; calls that haven't started by then are not executed.
+ * Returns `stopped: true` when the run was stopped while a tool ran or waited
+ * for the user; calls that haven't started by then are not executed.
  */
 export async function executeToolCalls(
   toolCalls: ChatToolCall[],
@@ -215,7 +223,7 @@ function recordToolEntry(
 
 /**
  * Runs a single tool call and stores its arguments and result on `entry`.
- * Returns `true` when the run was stopped while the tool waited for the user.
+ * Returns `true` when the run was stopped before the call finished.
  */
 async function executeToolCall(
   toolCall: ChatToolCall,
@@ -223,6 +231,8 @@ async function executeToolCall(
   entry: MessageAssistantTool,
   execution: ToolCallsExecution,
 ): Promise<boolean> {
+  let isExecuting = false
+
   try {
     if (!tool) {
       throw new Error(`Tool \`${toolCall.name}\` is not enabled.`)
@@ -269,17 +279,23 @@ async function executeToolCall(
     const decision = await execution.policy?.beforeExecute?.(request, context)
 
     if (decision && !decision.allow) {
-      entry.result = { error: decision.reason, ok: false }
-      return false
+      throw new Error(decision.reason)
     }
 
+    if (execution.signal.aborted) {
+      throw new MessageRunStoppedError()
+    }
+
+    isExecuting = true
     const result = await executeWithTimeout(tool, args, context)
     entry.result = result
 
     await notifyAfterExecute(execution.policy, request, result, context)
   } catch (error) {
     if (error instanceof MessageRunStoppedError) {
-      entry.result ??= { error: "The run was stopped.", ok: false }
+      entry.result ??= isExecuting
+        ? interruptedToolResult
+        : { error: "The run was stopped.", ok: false }
       entry.status = "failed"
       return true
     }
@@ -317,7 +333,8 @@ function parseCallArguments(
 /**
  * Runs the tool, failing the call when it takes longer than its time limit
  * (see {@link defaultToolTimeoutMs}). The tool's signal is aborted on timeout
- * so tools that honour it stop their work.
+ * so tools that honour it stop their work. When the run is stopped the call
+ * ends right away, even if the tool ignores the signal.
  */
 async function executeWithTimeout(
   tool: Tool,
@@ -327,6 +344,7 @@ async function executeWithTimeout(
   const timeoutMs =
     tool.timeoutMs === undefined ? defaultToolTimeoutMs : tool.timeoutMs
 
+  // Tools that wait for the user end through `askUser` when the run stops.
   if (timeoutMs === null) {
     return await tool.execute(args, context)
   }
@@ -346,13 +364,15 @@ async function executeWithTimeout(
   })
 
   try {
-    return await Promise.race([
-      tool.execute(args, {
-        ...context,
-        signal: AbortSignal.any([context.signal, controller.signal]),
-      }),
-      timeout,
-    ])
+    return await untilAborted(context.signal, () =>
+      Promise.race([
+        tool.execute(args, {
+          ...context,
+          signal: AbortSignal.any([context.signal, controller.signal]),
+        }),
+        timeout,
+      ]),
+    )
   } finally {
     clearTimeout(timer)
   }

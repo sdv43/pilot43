@@ -1,5 +1,7 @@
 import type { FollowupAnswer } from "@pilot43/protocol"
 
+import { untilAborted } from "../../../tools/until-aborted"
+
 /**
  * In-memory registry of pending follow-up question answers keyed by message
  * run id. When the model calls `ask_followup_question`, the generation loop
@@ -9,13 +11,7 @@ import type { FollowupAnswer } from "@pilot43/protocol"
  * Entries are only kept while a generation is paused waiting for an answer;
  * they are removed once the answer is provided or the run is aborted.
  */
-const resolvers = new Map<
-  string,
-  {
-    resolve: (answer: MessageRunAnswer) => void
-    reject: (error: Error) => void
-  }
->()
+const resolvers = new Map<string, (answer: MessageRunAnswer) => void>()
 
 /** What the user submitted for a paused run. */
 export interface MessageRunAnswer {
@@ -28,13 +24,21 @@ export interface MessageRunAnswer {
 /**
  * Returns a promise that resolves with the user's answer for the given message
  * run id, registering the resolver so the offscreen handler can fulfil it when
- * the sidepanel submits an answer.
+ * the sidepanel submits an answer. Rejects with {@link MessageRunStoppedError}
+ * when the run's signal is (or already was) aborted.
  */
 export function waitForMessageRunAnswer(
   messageRunId: string,
+  signal: AbortSignal,
 ): Promise<MessageRunAnswer> {
-  return new Promise<MessageRunAnswer>((resolve, reject) => {
-    resolvers.set(messageRunId, { reject, resolve })
+  return untilAborted(
+    signal,
+    () =>
+      new Promise<MessageRunAnswer>((resolve) => {
+        resolvers.set(messageRunId, resolve)
+      }),
+  ).finally(() => {
+    resolvers.delete(messageRunId)
   })
 }
 
@@ -46,31 +50,12 @@ export function resolveMessageRunAnswer(
   messageRunId: string,
   answer: MessageRunAnswer,
 ): boolean {
-  const entry = resolvers.get(messageRunId)
-  if (!entry) {
+  const resolve = resolvers.get(messageRunId)
+  if (!resolve) {
     return false
   }
 
   resolvers.delete(messageRunId)
-  entry.resolve(answer)
-  return true
-}
-
-/**
- * Rejects the pending answer promise for a message run (e.g. when the user
- * stops or deletes the run while it is awaiting input). Returns whether a
- * paused generation was found.
- */
-export function rejectMessageRunAnswer(
-  messageRunId: string,
-  error: Error,
-): boolean {
-  const entry = resolvers.get(messageRunId)
-  if (!entry) {
-    return false
-  }
-
-  resolvers.delete(messageRunId)
-  entry.reject(error)
+  resolve(answer)
   return true
 }

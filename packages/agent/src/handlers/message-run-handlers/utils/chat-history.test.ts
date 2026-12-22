@@ -9,6 +9,7 @@ import type {
 
 import { describe, expect, it } from "vitest"
 
+import { interruptedToolResult } from "../../../tools/runtime"
 import {
   buildConversationHistory,
   historyToolResultBudget,
@@ -493,6 +494,7 @@ describe("buildConversationHistory", () => {
       "user",
       "assistant",
       "tool",
+      "tool",
     ])
     expect(conversation[2]).toMatchObject({
       content: "Let me check",
@@ -506,8 +508,8 @@ describe("buildConversationHistory", () => {
         },
       ],
     })
-    // Tool results with a null result are skipped; results are serialized as
-    // tool messages referencing the originating tool call id.
+    // Results are serialized as tool messages referencing the originating
+    // tool call id.
     expect(conversation[3]).toMatchObject({
       content: '{"temperature":20}',
       role: "tool",
@@ -666,7 +668,7 @@ describe("toConversationMessages", () => {
     ])
   })
 
-  it("skips tool messages for tool calls without a result", () => {
+  it("reports tool calls without a result as interrupted", () => {
     const assistant = makeAssistantMessage({
       content: "",
       tools: [{ args: null, name: "search", result: null }],
@@ -681,6 +683,12 @@ describe("toConversationMessages", () => {
         toolCalls: [
           { arguments: "{}", id: "assistant-1-tool-0", name: "search" },
         ],
+      },
+      {
+        content: JSON.stringify(interruptedToolResult),
+        role: "tool",
+        toolCallId: "assistant-1-tool-0",
+        toolName: "search",
       },
     ])
   })
@@ -820,6 +828,55 @@ describe("tool results of earlier runs", () => {
       (message) => message.role === "user" && message.images?.length,
     )
     expect(imageMessages).toHaveLength(2)
+  })
+
+  it("keeps less for a model with a small context window", () => {
+    const conversation = buildConversationHistory(
+      systemPrompt,
+      [
+        makeRunWithResult("run-1", 100, "x".repeat(5000), false),
+        makeRunWithResult("run-2", 200, "current", false),
+      ],
+      undefined,
+      [],
+      { maxToolResultCharacters: 4000 },
+    )
+
+    expect(getToolContents(conversation)[0]).toHaveProperty("elided")
+  })
+
+  it("keeps the start of results the model has not seen yet", () => {
+    const current = makeRunWithResult("run-1", 100, "x".repeat(5000))
+    const [reply] = current.assistantMessages as MessageAssistant[]
+    const conversation = buildConversationHistory(
+      systemPrompt,
+      [
+        {
+          ...current,
+          assistantMessages: [
+            { ...structuredClone(reply), createdAt: 50, id: "earlier" },
+            reply,
+          ],
+        },
+      ],
+      undefined,
+      [],
+      { elideCurrentRun: true, maxToolResultCharacters: 4000 },
+    )
+    const [earlier, latest] = getToolContents(conversation)
+
+    expect(earlier).toHaveProperty("elided")
+    expect(latest).toMatchObject({
+      ok: true,
+      shortened: expect.stringMatching(/first 4000 of/) as string,
+    })
+    expect(latest.partial).toHaveLength(4000)
+    // Its images are still sent.
+    expect(
+      conversation.filter(
+        (message) => message.role === "user" && message.images?.length,
+      ),
+    ).toHaveLength(1)
   })
 
   it("keeps small old results", () => {

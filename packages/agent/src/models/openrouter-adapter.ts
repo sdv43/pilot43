@@ -105,7 +105,10 @@ interface OpenRouterStreamChoice {
 interface OpenRouterStreamResponseChunk {
   choices: OpenRouterStreamChoice[]
   error?: {
+    /** HTTP status of the failure. */
+    code?: number
     message: string
+    metadata?: { errorType?: string }
   }
   usage?: {
     completionTokens: number
@@ -274,7 +277,12 @@ export class OpenRouterAdapter implements ModelAdapter {
       {
         chatRequest,
       },
-      ...(config?.signal ? [{ signal: config.signal }] : []),
+      {
+        // The SDK retries server and connection errors for up to an hour, and
+        // its delays ignore the signal. The generation loop retries instead.
+        retries: { strategy: "none" },
+        ...(config?.signal ? { signal: config.signal } : {}),
+      },
     )
 
     if (
@@ -306,7 +314,10 @@ export class OpenRouterAdapter implements ModelAdapter {
 
     for await (const chunk of stream) {
       if (chunk.error) {
-        throw new Error(chunk.error.message)
+        throw Object.assign(new Error(chunk.error.message), {
+          code: chunk.error.metadata?.errorType,
+          status: chunk.error.code,
+        })
       }
 
       const choice = chunk.choices[0]

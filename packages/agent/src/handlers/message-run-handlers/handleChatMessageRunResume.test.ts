@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { AgentContext } from "../../context"
 
 import { createAgentStore, createMemoryStorage } from "../../storage"
+import { interruptedToolResult } from "../../tools/runtime"
 import {
   handleChatMessageRunResume,
-  interruptedToolResult,
   prepareRunForResume,
 } from "./handleChatMessageRunResume"
 

@@ -3,8 +3,8 @@
  * run id. Each entry holds an `AbortController` that can be triggered to
  * cancel the streaming response for the corresponding run.
  *
- * Entries are only kept while a generation is active; they are removed once
- * the run completes, fails, or is stopped.
+ * Entries are kept until the generation loop has finished, also after an
+ * abort, so callers can wait for a stopped loop to wind down.
  */
 const controllers = new Map<string, AbortController>()
 
@@ -62,23 +62,23 @@ export function unregisterAbortController(
 /**
  * Triggers the abort controller for the given message run id, if one is
  * currently registered. Returns whether an active generation was found and
- * aborted.
+ * aborted. The controller stays registered until its loop unregisters it.
  */
 export function abortMessageRun(messageRunId: string): boolean {
   const controller = controllers.get(messageRunId)
-  if (!controller) {
+  if (!controller || controller.signal.aborted) {
     return false
   }
 
   controller.abort()
-  controllers.delete(messageRunId)
   return true
 }
 
 /**
  * Aborts the active generation for a message run and waits until its loop has
- * finished unwinding, so it can no longer write stale state. Resolves
- * immediately when no generation is registered.
+ * finished unwinding, so it can no longer write stale state. Also waits for a
+ * loop that was aborted before. Resolves immediately when no generation is
+ * registered.
  */
 export async function abortMessageRunAndWait(
   messageRunId: string,

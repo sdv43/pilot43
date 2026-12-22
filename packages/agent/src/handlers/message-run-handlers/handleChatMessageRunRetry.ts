@@ -3,7 +3,6 @@ import type { MessageRun } from "@pilot43/protocol"
 import type { AgentContext } from "../../context"
 
 import { abortMessageRunAndWait } from "./utils/abort-registry"
-import { rejectMessageRunAnswer } from "./utils/await-registry"
 import { generateResponse } from "./utils/generateResponse"
 import { invalidateHistorySummary } from "./utils/history-summary"
 import { notifyMessageRunUpdated } from "./utils/notify"
@@ -15,9 +14,7 @@ export async function handleChatMessageRunRetry(
 ): Promise<void> {
   // Stop any in-flight generation (or one paused on a user answer) first so
   // the old loop cannot overwrite the reset state or keep running unstoppably.
-  const settled = abortMessageRunAndWait(id)
-  rejectMessageRunAnswer(id, new Error("Message run was retried by the user."))
-  await settled
+  await abortMessageRunAndWait(id)
 
   // Get the message run (after the old loop has finished writing)
   const messageRun = await ctx.store.getMessageRunById(id)

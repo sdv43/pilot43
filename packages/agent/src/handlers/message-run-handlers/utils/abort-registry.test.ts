@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   abortMessageRun,
+  abortMessageRunAndWait,
   registerAbortController,
   unregisterAbortController,
 } from "./abort-registry"
@@ -30,7 +31,7 @@ describe("registerAbortController", () => {
 })
 
 describe("abortMessageRun", () => {
-  it("aborts the registered controller and removes it from the registry", () => {
+  it("aborts the registered controller once", () => {
     const controller = new AbortController()
 
     registerAbortController("run-3", controller)
@@ -42,6 +43,26 @@ describe("abortMessageRun", () => {
 
   it("returns false when no controller is registered for the given id", () => {
     expect(abortMessageRun("missing-run")).toBe(false)
+  })
+})
+
+describe("abortMessageRunAndWait", () => {
+  it("waits for a loop that was aborted before", async () => {
+    const controller = new AbortController()
+    let settled = false
+
+    registerAbortController("run-5", controller)
+    abortMessageRun("run-5")
+    const pending = abortMessageRunAndWait("run-5").then(() => {
+      settled = true
+    })
+
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    unregisterAbortController("run-5", controller)
+    await pending
+    expect(settled).toBe(true)
   })
 })
 

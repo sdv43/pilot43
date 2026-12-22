@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), show: vi.fn() }))
 
@@ -6,6 +6,11 @@ vi.mock("ollama/browser", () => ({
   Ollama: class {
     list = mocks.list
     show = mocks.show
+    config: { fetch?: typeof fetch }
+    constructor(config: { fetch?: typeof fetch }) {
+      this.config = config
+    }
+    chat = () => (this.config.fetch ?? fetch)("http://localhost/api/chat", {})
   },
 }))
 
@@ -80,5 +85,32 @@ describe("OllamaAdapter.listModels", () => {
       { contextWindow: 131_072, id: "llama3.3", name: "llama3.3" },
       { id: "broken", name: "broken" },
     ])
+  })
+})
+
+describe("OllamaAdapter.chat", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("cancels a request that got no response yet", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_input: unknown, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              reject(new DOMException("Aborted", "AbortError"))
+            })
+          }),
+      ),
+    )
+    const controller = new AbortController()
+    const stream = adapter().chat([], { signal: controller.signal })
+    const pending = stream[Symbol.asyncIterator]().next()
+
+    controller.abort()
+
+    await expect(pending).rejects.toThrow("Aborted")
   })
 })

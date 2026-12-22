@@ -40,14 +40,10 @@ vi.mock("./chat-history", () => ({
 }))
 
 import { createTestContext, type TestContext } from "../../../test-utils"
+import { MessageRunStoppedError } from "../../../tools/errors"
 import { askFollowupQuestionTool } from "../../../tools/executors"
-import {
-  generateResponse,
-  getProviderRetryDelay,
-  getRetryableProviderError,
-  isRateLimitError,
-  maxProviderRetries,
-} from "./generateResponse"
+import { generateResponse } from "./generateResponse"
+import { maxProviderRetries } from "./provider-errors"
 
 const chatId = "chat-1"
 const messageRunId = "run-1"
@@ -139,7 +135,7 @@ beforeEach(() => {
   mocks.unregisterAbortController.mockReturnValue(undefined)
   mocks.createModelAdapter.mockReturnValue({
     chat: function* () {
-      yield { content: "", done: true }
+      yield { content: "Done", done: true }
     },
   })
 })
@@ -317,7 +313,10 @@ describe("generateResponse", () => {
       generateResponse(ctx, chatId, messageRunId, "gpt-4", provider as never),
     ).resolves.toBeUndefined()
 
-    expect(mocks.waitForMessageRunAnswer).toHaveBeenCalledWith(messageRunId)
+    expect(mocks.waitForMessageRunAnswer).toHaveBeenCalledWith(
+      messageRunId,
+      expect.any(AbortSignal),
+    )
     expect(mocks.toConversationMessages).toHaveBeenCalled()
     expect(
       messageRun.assistantMessages.some(
@@ -380,7 +379,9 @@ describe("generateResponse", () => {
         }
       },
     })
-    mocks.waitForMessageRunAnswer.mockRejectedValueOnce(new Error("stopped"))
+    mocks.waitForMessageRunAnswer.mockRejectedValueOnce(
+      new MessageRunStoppedError(),
+    )
 
     await expect(
       generateResponse(ctx, chatId, messageRunId, "gpt-4", provider as never),
@@ -504,47 +505,6 @@ describe("generateResponse", () => {
       saves.filter((save) => save.aborted && save.status !== "stopped"),
     ).toEqual([])
     expect(messageRun.status).toBe("stopped")
-  })
-})
-
-describe("isRateLimitError", () => {
-  it("detects HTTP 429 errors from different SDKs", () => {
-    expect(isRateLimitError({ status: 429 })).toBe(true)
-    expect(isRateLimitError({ statusCode: 429 })).toBe(true)
-    expect(isRateLimitError(new Error("429 Too Many Requests"))).toBe(true)
-    expect(isRateLimitError(new Error("Rate limit exceeded"))).toBe(true)
-    expect(isRateLimitError(new Error("401 Unauthorized"))).toBe(false)
-    expect(isRateLimitError("429")).toBe(false)
-  })
-})
-
-describe("getRetryableProviderError", () => {
-  it("detects rate limits and overload, with Retry-After", () => {
-    expect(getRetryableProviderError({ status: 429 })).toEqual({
-      kind: "rate_limit",
-    })
-    expect(getRetryableProviderError({ status: 529 })).toEqual({
-      kind: "overloaded",
-    })
-    expect(getRetryableProviderError(new Error("Overloaded"))).toEqual({
-      kind: "overloaded",
-    })
-    expect(
-      getRetryableProviderError({
-        headers: { "retry-after": "20" },
-        status: 429,
-      }),
-    ).toEqual({ kind: "rate_limit", retryAfterMs: 20_000 })
-    expect(getRetryableProviderError({ status: 401 })).toBeNull()
-  })
-})
-
-describe("getProviderRetryDelay", () => {
-  it("prefers Retry-After and otherwise backs off up to a minute", () => {
-    expect(getProviderRetryDelay(1, 2500)).toBe(2500)
-    expect(getProviderRetryDelay(1)).toBe(6000)
-    expect(getProviderRetryDelay(2)).toBe(12_000)
-    expect(getProviderRetryDelay(5)).toBe(60_000)
   })
 })
 
@@ -1132,12 +1092,13 @@ describe("streaming", () => {
     expect(messageRun.assistantMessages[0]).toMatchObject({ truncated: true })
   })
 
-  it("fails the run when the stream ends before the reply finished", async () => {
+  it("fails the run when the stream keeps ending before the reply finished", async () => {
     mocks.createModelAdapter.mockReturnValue({
       chat: function* () {
         yield { content: "Partial", done: false }
       },
     })
+    mocks.waitForMessageRunAnswer.mockResolvedValue({ text: "continue" })
 
     await generateResponse(
       ctx,
@@ -1149,16 +1110,17 @@ describe("streaming", () => {
 
     expect(messageRun.status).toBe("failed")
     expect(messageRun.error).toMatch(/ended unexpectedly/)
-    expect(messageRun.assistantMessages[0]).toMatchObject({
-      content: "Partial",
-    })
+    expect(mocks.waitForMessageRunAnswer).toHaveBeenCalledTimes(
+      maxProviderRetries,
+    )
+    expect(messageRun.assistantMessages).toMatchObject([{ content: "Partial" }])
   })
 
   it("keeps reasoning details on the reply", async () => {
     const details = [{ index: 0, text: "Thinking", type: "reasoning.text" }]
     mocks.createModelAdapter.mockReturnValue({
       chat: function* () {
-        yield { content: "", done: true, reasoningDetails: details }
+        yield { content: "Done", done: true, reasoningDetails: details }
       },
     })
 
@@ -1348,7 +1310,7 @@ describe("history summary", () => {
     )
 
     expect(mocks.buildConversationHistory).toHaveBeenCalledTimes(2)
-    expect(mocks.buildConversationHistory.mock.calls[1][4]).toEqual({
+    expect(mocks.buildConversationHistory.mock.calls[1][4]).toMatchObject({
       elideCurrentRun: true,
     })
     // It sends the request anyway once nothing more can be done.

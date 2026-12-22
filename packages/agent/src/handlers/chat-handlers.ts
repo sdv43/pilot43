@@ -9,8 +9,7 @@ import type {
 
 import type { AgentContext } from "../context"
 
-import { abortMessageRun } from "./message-run-handlers/utils/abort-registry"
-import { rejectMessageRunAnswer } from "./message-run-handlers/utils/await-registry"
+import { abortMessageRunAndWait } from "./message-run-handlers/utils/abort-registry"
 import {
   estimateRunTokens,
   getValidHistorySummary,
@@ -31,12 +30,10 @@ export async function deleteChatWithData(
   ctx: AgentContext,
   chatId: Chat["id"],
 ): Promise<void> {
-  // Stop generations still running in the chat so they do not write to it
-  // after it is gone.
-  for (const run of await ctx.store.getMessageRunsByChat(chatId)) {
-    abortMessageRun(run.id)
-    rejectMessageRunAnswer(run.id, new Error("The chat was deleted."))
-  }
+  // Stop generations still running in the chat and wait for them, so they do
+  // not write to it after it is gone.
+  const runs = await ctx.store.getMessageRunsByChat(chatId)
+  await Promise.all(runs.map((run) => abortMessageRunAndWait(run.id)))
 
   await ctx.store.deleteMessageRunsByChat(chatId)
   await ctx.store.deleteGeneratedFilesByChat(chatId)

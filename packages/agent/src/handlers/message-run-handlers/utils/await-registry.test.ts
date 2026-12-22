@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest"
 
+import { MessageRunStoppedError } from "../../../tools/errors"
 import {
-  rejectMessageRunAnswer,
   resolveMessageRunAnswer,
   waitForMessageRunAnswer,
 } from "./await-registry"
 
 describe("waitForMessageRunAnswer", () => {
   it("returns a promise that can be resolved later", async () => {
-    const pending = waitForMessageRunAnswer("run-1")
+    const pending = waitForMessageRunAnswer(
+      "run-1",
+      new AbortController().signal,
+    )
 
     expect(resolveMessageRunAnswer("run-1", { text: "yes" })).toBe(true)
     await expect(pending).resolves.toEqual({ text: "yes" })
@@ -19,20 +22,20 @@ describe("waitForMessageRunAnswer", () => {
       false,
     )
   })
-})
 
-describe("rejectMessageRunAnswer", () => {
-  it("rejects the pending answer promise for the given run id", async () => {
-    const pending = waitForMessageRunAnswer("run-2")
-    const error = new Error("stopped")
+  it("rejects and stops waiting when the run is aborted", async () => {
+    const controller = new AbortController()
+    const pending = waitForMessageRunAnswer("run-2", controller.signal)
 
-    expect(rejectMessageRunAnswer("run-2", error)).toBe(true)
-    await expect(pending).rejects.toThrow("stopped")
+    controller.abort()
+
+    await expect(pending).rejects.toThrow(MessageRunStoppedError)
+    expect(resolveMessageRunAnswer("run-2", { text: "late" })).toBe(false)
   })
 
-  it("returns false when no pending answer is registered", () => {
-    expect(rejectMessageRunAnswer("missing-run", new Error("missing"))).toBe(
-      false,
-    )
+  it("rejects when the run was aborted before the wait", async () => {
+    await expect(
+      waitForMessageRunAnswer("run-3", AbortSignal.abort()),
+    ).rejects.toThrow(MessageRunStoppedError)
   })
 })

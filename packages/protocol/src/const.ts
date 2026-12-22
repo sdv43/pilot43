@@ -25,14 +25,23 @@ export function getToolLimitPromptMessage(toolCallCount: number) {
     : continuationPromptMessage
 }
 
-/** Message of the notice shown when a provider rate-limits a request. */
-export function getRateLimitPromptMessage(
+/** Why a request to a provider failed when it is worth sending again. */
+export type ProviderFailureKind =
+  "connection" | "overloaded" | "rate_limit" | "server_error"
+
+const providerFailureMessages: Record<ProviderFailureKind, string> = {
+  connection: "connection lost",
+  overloaded: "provider overloaded (529)",
+  rate_limit: "rate limit reached (429)",
+  server_error: "server error",
+}
+
+/** Message of the notice shown while a failed request waits to be retried. */
+export function getProviderRetryPromptMessage(
   providerName: string,
-  kind: "overloaded" | "rate_limit" = "rate_limit",
+  kind: ProviderFailureKind,
 ) {
-  return kind === "overloaded"
-    ? `${providerName}: provider overloaded (529)`
-    : `${providerName}: rate limit reached (429)`
+  return `${providerName}: ${providerFailureMessages[kind]}`
 }
 
 /**

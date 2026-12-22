@@ -14,7 +14,8 @@ import { getRetryDetail } from "./utils"
 
 /**
  * Notice of a paused run: after many tool calls in a row (Stop / Continue),
- * or a rate limit / overload that retries on its own with a countdown
+ * or a failed request (rate limit, overload, server error, lost connection)
+ * that is retried on its own with a countdown
  * (Retry now / Cancel).
  */
 export function ContinuationPrompt({
@@ -88,10 +89,10 @@ export function ContinuationPrompt({
       icon={
         !isRateLimit ? (
           <CirclePauseIcon />
-        ) : prompt.message.includes("overloaded") ? (
-          <TriangleAlertIcon />
-        ) : (
+        ) : prompt.message.includes("rate limit") ? (
           <ClockIcon />
+        ) : (
+          <TriangleAlertIcon />
         )
       }
       message={prompt.message}

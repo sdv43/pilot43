@@ -24,6 +24,7 @@ import {
   type ChatToolMessage,
   type ChatUserMessage,
 } from "../../../models"
+import { interruptedToolResult } from "../../../tools/runtime"
 
 /**
  * Characters of tool results from earlier runs sent in full, counted from the
@@ -38,9 +39,14 @@ export const minElidedToolResultLength = 1000
 /** Characters an image returned by a tool counts as against the budget. */
 const toolResultImageCost = 5000
 
+/**
+ * Tool calls whose results are shortened, with the characters kept. `0`
+ * replaces the result with a note and drops its images.
+ */
+type ElidedTools = ReadonlyMap<MessageAssistantTool, number>
+
 interface ConversationMessageOptions {
-  /** Tool calls whose results are replaced with a note (and images dropped). */
-  elidedTools?: ReadonlySet<MessageAssistantTool>
+  elidedTools?: ElidedTools
   /** Send the reply's reasoning back (only while its run continues). */
   withReasoning?: boolean
 }
@@ -51,6 +57,11 @@ export interface ConversationHistoryOptions {
    * for a run that alone nears the context window.
    */
   elideCurrentRun?: boolean
+  /**
+   * Lowers {@link historyToolResultBudget} for models whose context window
+   * could not hold that much.
+   */
+  maxToolResultCharacters?: number
 }
 
 /**
@@ -63,7 +74,10 @@ export function buildConversationHistory(
   messageRuns: MessageRun[],
   chat: Chat | undefined,
   prompts: Prompt[],
-  { elideCurrentRun = false }: ConversationHistoryOptions = {},
+  {
+    elideCurrentRun = false,
+    maxToolResultCharacters = Infinity,
+  }: ConversationHistoryOptions = {},
 ): ChatMessage[] {
   const summary = chat?.historySummary
   // The run being generated is always sent, even if a summary covers it.
@@ -76,6 +90,10 @@ export function buildConversationHistory(
   const sentRuns = messageRuns.slice(Math.max(0, coveredRunCount))
   const elidedTools = getElidedTools(
     elideCurrentRun ? sentRuns : sentRuns.slice(0, -1),
+    {
+      budget: Math.min(historyToolResultBudget, maxToolResultCharacters),
+      includesCurrentRun: elideCurrentRun,
+    },
   )
 
   const conversation: ChatMessage[] = [
@@ -144,23 +162,64 @@ function sortByCreatedAt<T extends { createdAt: number }>(entries: T[]): T[] {
   return entries.slice().sort((left, right) => left.createdAt - right.createdAt)
 }
 
-/**
- * Picks the tool calls of earlier runs whose results are replaced with a note:
- * walking back from the most recent call, results of at least
- * {@link minElidedToolResultLength} characters once the
- * {@link historyToolResultBudget} is used up.
- */
-function getElidedTools(earlierRuns: MessageRun[]): Set<MessageAssistantTool> {
-  const elided = new Set<MessageAssistantTool>()
-  let used = 0
+interface ElisionOptions {
+  /** Characters of tool results sent in full. */
+  budget: number
+  /** Whether the last of `runs` is the one being generated. */
+  includesCurrentRun: boolean
+}
 
-  const tools = earlierRuns.flatMap((run) =>
-    sortByCreatedAt(run.assistantMessages).flatMap((entry) =>
-      entry.role === "assistant" ? entry.tools : [],
+/**
+ * Picks the tool calls whose results are shortened, with the characters kept
+ * of each: walking back from the most recent call, results of at least
+ * {@link minElidedToolResultLength} characters are replaced with a note once
+ * the budget is used up.
+ *
+ * Results of the current run's last reply are new to the model, so they are
+ * never dropped: together over the budget, each keeps an equal part of it.
+ */
+function getElidedTools(
+  runs: MessageRun[],
+  { budget, includesCurrentRun }: ElisionOptions,
+): ElidedTools {
+  const elided = new Map<MessageAssistantTool, number>()
+  const replies = runs.flatMap((run) =>
+    sortByCreatedAt(run.assistantMessages).filter(
+      (entry) => entry.role === "assistant",
     ),
   )
+  const newReply = includesCurrentRun
+    ? sortByCreatedAt(runs.at(-1)?.assistantMessages ?? [])
+        .filter((entry) => entry.role === "assistant")
+        .at(-1)
+    : undefined
+  let used = 0
 
-  for (const tool of tools.reverse()) {
+  if (newReply) {
+    const newTools = newReply.tools.filter(({ result }) => result !== null)
+    const kept = Math.max(
+      minElidedToolResultLength,
+      Math.floor(budget / newTools.length),
+    )
+
+    for (const { result } of newTools) {
+      used += getToolResultSize(result ?? {})
+    }
+
+    if (used > budget) {
+      for (const tool of newTools) {
+        if (getToolResultText(tool.result ?? {}).length > kept) {
+          elided.set(tool, kept)
+        }
+      }
+    }
+  }
+
+  const seenTools = replies
+    .filter((reply) => reply !== newReply)
+    .flatMap((reply) => reply.tools)
+
+  for (const tool of seenTools.reverse()) {
     if (tool.result === null) {
       continue
     }
@@ -168,26 +227,45 @@ function getElidedTools(earlierRuns: MessageRun[]): Set<MessageAssistantTool> {
     const size = getToolResultSize(tool.result)
     used += size
 
-    if (used > historyToolResultBudget && size >= minElidedToolResultLength) {
-      elided.add(tool)
+    if (used > budget && size >= minElidedToolResultLength) {
+      elided.set(tool, 0)
     }
   }
 
   return elided
 }
 
-function getToolResultSize(result: Record<string, unknown>): number {
-  const images = getToolResultImages(result)
-  const text = JSON.stringify(
-    images.length > 0 ? replaceToolResultImages(result, () => "") : result,
+/** The result as sent to the model, without its images. */
+function getToolResultText(result: Record<string, unknown>) {
+  return JSON.stringify(
+    getToolResultImages(result).length > 0
+      ? replaceToolResultImages(result, () => "")
+      : result,
   )
-
-  return text.length + images.length * toolResultImageCost
 }
 
-function getElidedToolResult(result: Record<string, unknown>) {
+function getToolResultSize(result: Record<string, unknown>): number {
+  return (
+    getToolResultText(result).length +
+    getToolResultImages(result).length * toolResultImageCost
+  )
+}
+
+function getElidedToolResult(result: Record<string, unknown>, kept: number) {
+  const ok = typeof result.ok === "boolean" ? { ok: result.ok } : {}
+
+  if (kept > 0) {
+    const text = getToolResultText(result)
+
+    return {
+      ...ok,
+      partial: text.slice(0, kept),
+      shortened: `Only the first ${kept} of ${text.length} characters of this result fit the context window. Ask for a smaller part if you need the rest.`,
+    }
+  }
+
   return {
-    ...(typeof result.ok === "boolean" ? { ok: result.ok } : {}),
+    ...ok,
     elided: `This result of an earlier turn (${getToolResultSize(result)} characters) was removed to save context. Call the tool again if you need it.`,
   }
 }
@@ -238,17 +316,18 @@ export function toConversationMessages(
     ...(reasoning ? { reasoning } : {}),
   }
 
-  const toolMessages = message.tools.flatMap((tool, toolIndex) => {
-    if (tool.result === null) {
-      return []
-    }
+  const toolMessages = message.tools.map((tool, toolIndex): ChatToolMessage => {
+    // Providers refuse a tool call without a result, e.g. one cut off when the
+    // extension was reloaded.
+    const result = tool.result ?? interruptedToolResult
+    const kept = elidedTools?.get(tool)
 
-    const toolMessage: ChatToolMessage = {
+    return {
       content: JSON.stringify(
-        elidedTools?.has(tool)
-          ? getElidedToolResult(tool.result)
+        kept !== undefined
+          ? getElidedToolResult(result, kept)
           : replaceToolResultImages(
-              tool.result,
+              result,
               (images) =>
                 `${images.length} ${images.length === 1 ? "image" : "images"}, attached in the next user message`,
             ),
@@ -257,8 +336,6 @@ export function toConversationMessages(
       toolCallId: getStoredToolCallId(message, toolIndex),
       toolName: tool.name,
     }
-
-    return [toolMessage]
   })
 
   const imagesMessage = toToolImagesMessage(message, elidedTools)
@@ -276,15 +353,14 @@ export function toConversationMessages(
  */
 function toToolImagesMessage(
   message: MessageAssistant,
-  elidedTools?: ReadonlySet<MessageAssistantTool>,
+  elidedTools?: ElidedTools,
 ): ChatUserMessage | undefined {
   const lines: string[] = []
   const images: FileAttachment[] = []
 
   message.tools.forEach((tool, toolIndex) => {
-    const toolImages = elidedTools?.has(tool)
-      ? []
-      : getToolResultImages(tool.result)
+    const toolImages =
+      elidedTools?.get(tool) === 0 ? [] : getToolResultImages(tool.result)
 
     if (toolImages.length === 0) {
       return

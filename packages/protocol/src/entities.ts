@@ -239,9 +239,9 @@ export interface FollowupAnswer {
  *
  * - `tool_limit`: the assistant made many tool calls in a row; Continue lets it
  *   keep going, Stop ends the turn.
- * - `rate_limit`: the provider rejected a request with a rate limit (429) or
- *   was overloaded (529/503). The run retries on its own at `retryAt`;
- *   Continue retries now, Stop cancels.
+ * - `rate_limit`: a request failed for a passing reason: a rate limit (429),
+ *   an overloaded provider (529/503), a server error or a lost connection. The
+ *   run retries on its own at `retryAt`; Continue retries now, Stop cancels.
  */
 export interface ContinuationPrompt {
   /** Defaults to `tool_limit` for prompts saved before kinds existed. */

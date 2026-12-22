@@ -26,7 +26,7 @@ const summaryInputWindowShare = 0.6
 const fallbackContextWindow = 16_000
 
 /** Characters a token stands for in estimates. */
-const charsPerToken = 4
+export const charsPerToken = 4
 
 /** Tokens an image counts as in estimates. */
 const imageTokens = 1000

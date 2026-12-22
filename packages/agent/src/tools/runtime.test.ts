@@ -339,9 +339,9 @@ describe("tool policy", () => {
       expect.objectContaining({ chatId: "chat-1" }),
     )
     expect(tool.execute).not.toHaveBeenCalled()
-    expect(assistantMessage.tools[0].result).toEqual({
-      error: "Not allowed.",
-      ok: false,
+    expect(assistantMessage.tools[0]).toMatchObject({
+      result: { error: "Not allowed.", ok: false },
+      status: "failed",
     })
   })
 

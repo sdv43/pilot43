@@ -2,8 +2,7 @@ import type { MessageRun } from "@pilot43/protocol"
 
 import type { AgentContext } from "../../context"
 
-import { abortMessageRun } from "./utils/abort-registry"
-import { rejectMessageRunAnswer } from "./utils/await-registry"
+import { abortMessageRunAndWait } from "./utils/abort-registry"
 import { invalidateHistorySummary } from "./utils/history-summary"
 import { notifyMessageRunUpdated } from "./utils/notify"
 
@@ -16,18 +15,16 @@ export async function handleChatMessageRunDeleteAfter(
     return
   }
 
-  const deletedRuns = await ctx.store.deleteMessageRunsAfter(id)
+  // Stop generations of the runs before deleting them: a loop that is still
+  // winding down would write its run back.
+  const runs = await ctx.store.getMessageRunsByChat(target.chatId)
+  await Promise.all(
+    runs
+      .filter((run) => run.createdAt > target.createdAt)
+      .map((run) => abortMessageRunAndWait(run.id)),
+  )
 
-  // Abort any generation that is still active for the deleted runs and wake
-  // up ones paused on a user answer. Runs that already finished are no longer
-  // tracked, so both calls are no-ops for them.
-  for (const run of deletedRuns) {
-    abortMessageRun(run.id)
-    rejectMessageRunAnswer(
-      run.id,
-      new Error("Message run was deleted by the user."),
-    )
-  }
+  const deletedRuns = await ctx.store.deleteMessageRunsAfter(id)
 
   if (deletedRuns.length > 0) {
     // Drops a summary that covered any of the deleted runs.

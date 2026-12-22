@@ -112,6 +112,37 @@ describe("OpenRouterAdapter", () => {
     })
   })
 
+  it("keeps the status and type of an error sent mid-stream", async () => {
+    mocks.send.mockResolvedValue(
+      stream([
+        {
+          choices: [],
+          error: {
+            code: 502,
+            message: "Provider returned error",
+            metadata: { errorType: "provider_unavailable" },
+          },
+        },
+      ]),
+    )
+
+    await expect(
+      collect(createAdapter("openai/gpt-5").chat(messages)),
+    ).rejects.toMatchObject({
+      code: "provider_unavailable",
+      message: "Provider returned error",
+      status: 502,
+    })
+  })
+
+  it("leaves retries to the generation loop", async () => {
+    await collect(createAdapter("openai/gpt-5").chat(messages))
+
+    expect(mocks.send.mock.calls[0]?.[1]).toMatchObject({
+      retries: { strategy: "none" },
+    })
+  })
+
   it("sends reasoning back and the chat as the session", async () => {
     await collect(
       createAdapter("openai/gpt-5").chat(messages, { sessionId: "chat-1" }),

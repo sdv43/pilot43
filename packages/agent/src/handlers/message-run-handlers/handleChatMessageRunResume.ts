@@ -2,17 +2,11 @@ import type { MessageRun } from "@pilot43/protocol"
 
 import type { AgentContext } from "../../context"
 
+import { interruptedToolResult } from "../../tools/runtime"
 import { abortMessageRunAndWait } from "./utils/abort-registry"
 import { generateResponse } from "./utils/generateResponse"
 import { invalidateHistorySummary } from "./utils/history-summary"
 import { notifyMessageRunUpdated } from "./utils/notify"
-
-/** Result recorded for a call that never finished before the run ended. */
-export const interruptedToolResult = {
-  error:
-    "The call was interrupted before it finished. It may or may not have taken effect; check before making it again.",
-  ok: false,
-}
 
 /**
  * Continues a stopped or failed run from where it ended (see
