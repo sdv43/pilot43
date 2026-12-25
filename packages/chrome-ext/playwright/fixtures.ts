@@ -250,6 +250,12 @@ function createApiClient(): MockedApi {
     chatTokenEstimateGet: function (_chatId) {
       throw new Error("Function chatTokenEstimateGet not implemented.")
     },
+    chatContextBreakdownGet: function (_query) {
+      throw new Error("Function chatContextBreakdownGet not implemented.")
+    },
+    chatContextSectionGet: function (_query, _section) {
+      throw new Error("Function chatContextSectionGet not implemented.")
+    },
     chatSettingsUpdate: function (_chatId, _settings) {
       throw new Error("Function chatSettingsUpdate not implemented.")
     },

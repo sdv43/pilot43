@@ -24,9 +24,9 @@ createOffscreenDocument().catch((error: unknown) => {
   console.error("Error creating offscreen document on startup:", error)
 })
 
-// Recreate offscreen document whenever the sidepanel is opened
+// Recreate offscreen document whenever the sidepanel or report is opened
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === "sidepanel") {
+  if (port.name === "sidepanel" || port.name === "context-report") {
     createOffscreenDocument().catch((error: unknown) => {
       console.error(
         "Error creating offscreen document on sidepanel open:",

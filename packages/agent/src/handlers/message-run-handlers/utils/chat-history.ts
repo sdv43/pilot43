@@ -69,7 +69,48 @@ export interface ConversationHistoryOptions {
  * the chat's history summary are replaced with the summary, which opens the
  * first run sent in full.
  */
+/**
+ * One entry per message of `buildConversationHistory`, carrying where the
+ * message came from and the prefixes glued onto it (summary, todo list), so
+ * context breakdowns can attribute parts without re-parsing strings.
+ */
+export interface DetailedHistoryEntry {
+  assistantMessage?: MessageAssistant
+  contextPrefix?: string
+  createdAt?: number
+  elidedKeptChars?: number
+  imageSources?: { toolCallId: string; toolName: string }[]
+  kind: "assistant" | "system" | "tool" | "tool_images" | "user" | "user_answer"
+  message: ChatMessage
+  messageId?: string
+  originalResultContent?: string
+  reasoningSent?: boolean
+  runId?: string
+  runIndex?: number
+  summaryPrefix?: string
+  toolCall?: ChatToolCall
+  toolEntry?: MessageAssistantTool
+  userBodyText?: string
+  userMessage?: MessageUser
+}
+
 export function buildConversationHistory(
+  systemPrompt: string,
+  messageRuns: MessageRun[],
+  chat: Chat | undefined,
+  prompts: Prompt[],
+  options: ConversationHistoryOptions = {},
+): ChatMessage[] {
+  return buildConversationHistoryDetailed(
+    systemPrompt,
+    messageRuns,
+    chat,
+    prompts,
+    options,
+  ).messages
+}
+
+export function buildConversationHistoryDetailed(
   systemPrompt: string,
   messageRuns: MessageRun[],
   chat: Chat | undefined,
@@ -78,7 +119,7 @@ export function buildConversationHistory(
     elideCurrentRun = false,
     maxToolResultCharacters = Infinity,
   }: ConversationHistoryOptions = {},
-): ChatMessage[] {
+): { entries: DetailedHistoryEntry[]; messages: ChatMessage[] } {
   const summary = chat?.historySummary
   // The run being generated is always sent, even if a summary covers it.
   const coveredRunCount = summary
@@ -96,33 +137,139 @@ export function buildConversationHistory(
     },
   )
 
-  const conversation: ChatMessage[] = [
+  const entries: DetailedHistoryEntry[] = [
     {
-      content: systemPrompt,
-      role: "system",
+      kind: "system",
+      message: {
+        content: systemPrompt,
+        role: "system",
+      },
     },
-    ...sentRuns.flatMap((run, runIndex) => {
-      // The run being generated is the last one; only its replies carry
-      // their reasoning (an earlier run may have used another model).
-      const withReasoning = runIndex === sentRuns.length - 1
-
-      return [
-        ...toConversationMessages(run.userMessage, prompts),
-        ...sortByCreatedAt(run.assistantMessages).flatMap((entry) =>
-          toConversationMessages(entry, prompts, {
-            elidedTools,
-            withReasoning,
-          }),
-        ),
-      ]
-    }),
   ]
 
-  if (summary && coveredRunCount > 0 && conversation[1]?.role === "user") {
-    conversation[1] = {
-      ...conversation[1],
-      content: `${formatHistorySummary(summary.content)}${conversation[1].content}`,
+  sentRuns.forEach((run, runIndex) => {
+    const runPosition = Math.max(0, coveredRunCount) + runIndex
+    // The run being generated is the last one; only its replies carry
+    // their reasoning (an earlier run may have used another model).
+    const withReasoning = runIndex === sentRuns.length - 1
+
+    for (const message of toConversationMessages(run.userMessage, prompts)) {
+      entries.push({
+        createdAt: run.userMessage.createdAt,
+        kind: "user",
+        message,
+        messageId: run.userMessage.id,
+        runId: run.id,
+        runIndex: runPosition,
+        userBodyText: message.role === "user" ? message.content : undefined,
+        userMessage: run.userMessage,
+      })
     }
+
+    for (const entry of sortByCreatedAt(run.assistantMessages)) {
+      const chatMessages = toConversationMessages(entry, prompts, {
+        elidedTools,
+        withReasoning,
+      })
+
+      if (entry.role !== "assistant") {
+        for (const message of chatMessages) {
+          entries.push({
+            createdAt: entry.createdAt,
+            kind: "user_answer",
+            message,
+            messageId: entry.id,
+            runId: run.id,
+            runIndex: runPosition,
+          })
+        }
+        continue
+      }
+
+      const assistantChatMessage = chatMessages[0]
+      entries.push({
+        assistantMessage: entry,
+        createdAt: entry.createdAt,
+        kind: "assistant",
+        message: assistantChatMessage,
+        messageId: entry.id,
+        reasoningSent: withReasoning,
+        runId: run.id,
+        runIndex: runPosition,
+      })
+
+      // Tool messages follow the assistant message one-to-one; images, if
+      // any, come after them. Only compute non-elided strings when needed.
+      const originalChatMessages =
+        elidedTools.size > 0
+          ? toConversationMessages(entry, prompts, {
+              elidedTools: new Map(),
+              withReasoning,
+            })
+          : null
+
+      entry.tools.forEach((tool, toolIndex) => {
+        const toolMessage = chatMessages[1 + toolIndex]
+        const originalToolMessage = originalChatMessages?.[1 + toolIndex]
+
+        if (!toolMessage) {
+          return
+        }
+
+        entries.push({
+          assistantMessage: entry,
+          createdAt: entry.createdAt,
+          elidedKeptChars: elidedTools.get(tool),
+          kind: "tool",
+          message: toolMessage,
+          messageId: entry.id,
+          originalResultContent:
+            originalToolMessage?.role === "tool"
+              ? originalToolMessage.content
+              : toolMessage.role === "tool"
+                ? toolMessage.content
+                : "",
+          runId: run.id,
+          runIndex: runPosition,
+          toolCall:
+            assistantChatMessage?.role === "assistant"
+              ? assistantChatMessage.toolCalls?.[toolIndex]
+              : undefined,
+          toolEntry: tool,
+        })
+      })
+
+      const imagesMessage = chatMessages[1 + entry.tools.length]
+
+      if (imagesMessage?.role === "user") {
+        entries.push({
+          createdAt: entry.createdAt,
+          imageSources: collectToolImages(entry, elidedTools).sources,
+          kind: "tool_images",
+          message: imagesMessage,
+          messageId: entry.id,
+          runId: run.id,
+          runIndex: runPosition,
+        })
+      }
+    }
+  })
+
+  const messages: ChatMessage[] = entries.map((entry) => entry.message)
+
+  if (summary && coveredRunCount > 0 && messages[1]?.role === "user") {
+    const prefix = formatHistorySummary(summary.content)
+    const updated: ChatMessage = {
+      ...messages[1],
+      content: `${prefix}${messages[1].content}`,
+    }
+
+    entries[1] = {
+      ...entries[1],
+      message: updated,
+      summaryPrefix: prefix,
+    }
+    messages[1] = updated
   }
 
   // Add the todo list to the last user message, out of the (stable) system
@@ -134,7 +281,7 @@ export function buildConversationHistory(
 
   if (todoList && todoList.trim()) {
     const lastUserIndex = findLastIndex(
-      conversation,
+      messages,
       (message) => message.role === "user",
     )
 
@@ -142,15 +289,23 @@ export function buildConversationHistory(
       const now = new Date()
       const environmentBlock = `<environment>\n${`Current local date and time: ${now.toString()}. Current UTC date and time: ${now.toISOString()}.`}\n</environment>\n\n`
       const todoBlock = `<todo_list>\n${todoList.trim()}\n</todo_list>\n\n`
-
-      conversation[lastUserIndex] = {
-        ...conversation[lastUserIndex],
-        content: `${environmentBlock}${todoBlock}${conversation[lastUserIndex].content}`,
+      const prefix = `${environmentBlock}${todoBlock}`
+      const target = messages[lastUserIndex] as ChatUserMessage
+      const updated: ChatMessage = {
+        ...target,
+        content: `${prefix}${target.content}`,
       }
+
+      entries[lastUserIndex] = {
+        ...entries[lastUserIndex],
+        contextPrefix: prefix,
+        message: updated,
+      }
+      messages[lastUserIndex] = updated
     }
   }
 
-  return conversation
+  return { entries, messages }
 }
 
 /** How the history summary opens the first message sent in full. */
@@ -355,8 +510,30 @@ function toToolImagesMessage(
   message: MessageAssistant,
   elidedTools?: ElidedTools,
 ): ChatUserMessage | undefined {
+  const { images, lines } = collectToolImages(message, elidedTools)
+
+  if (images.length === 0) {
+    return undefined
+  }
+
+  return {
+    content: `Images returned by the tool calls above, in order:\n${lines.join("\n")}`,
+    images,
+    role: "user",
+  }
+}
+
+function collectToolImages(
+  message: MessageAssistant,
+  elidedTools?: ElidedTools,
+): {
+  images: FileAttachment[]
+  lines: string[]
+  sources: { toolCallId: string; toolName: string }[]
+} {
   const lines: string[] = []
   const images: FileAttachment[] = []
+  const sources: { toolCallId: string; toolName: string }[] = []
 
   message.tools.forEach((tool, toolIndex) => {
     const toolImages =
@@ -378,18 +555,11 @@ function toToolImagesMessage(
         size: getBase64ByteLength(image.data),
         type: "file",
       })
+      sources.push({ toolCallId: callId, toolName: tool.name })
     })
   })
 
-  if (images.length === 0) {
-    return undefined
-  }
-
-  return {
-    content: `Images returned by the tool calls above, in order:\n${lines.join("\n")}`,
-    images,
-    role: "user",
-  }
+  return { images, lines, sources }
 }
 
 function getStoredToolCallId(

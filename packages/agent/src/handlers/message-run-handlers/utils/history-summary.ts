@@ -29,7 +29,7 @@ const fallbackContextWindow = 16_000
 export const charsPerToken = 4
 
 /** Tokens an image counts as in estimates. */
-const imageTokens = 1000
+export const imageTokens = 1000
 
 /** Longest text of one message or tool result put in a summarising request. */
 const summaryEntryMaxLength = 4000

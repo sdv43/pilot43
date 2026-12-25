@@ -22,6 +22,12 @@ export function ApiClientProvider({
     void queryClient.invalidateQueries({
       queryKey: ["chatTokenEstimateGet"],
     })
+    void queryClient.invalidateQueries({
+      queryKey: ["chatContextBreakdownGet"],
+    })
+    void queryClient.invalidateQueries({
+      queryKey: ["chatContextSectionGet"],
+    })
   }, 500)
 
   const throttledInvalidateRuns = useThrottling((chatId: Chat["id"]) => {
@@ -73,6 +79,12 @@ export function ApiClientProvider({
       if (notification.action === "chatsChanged") {
         void queryClient.invalidateQueries({ queryKey: ["chatGetByWorkspace"] })
         void queryClient.invalidateQueries({ queryKey: ["workspaceGet"] })
+        void queryClient.invalidateQueries({
+          queryKey: ["chatContextBreakdownGet"],
+        })
+        void queryClient.invalidateQueries({
+          queryKey: ["chatContextSectionGet"],
+        })
       }
 
       if (notification.action === "pageContextUpdated") {

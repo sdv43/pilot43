@@ -1,5 +1,6 @@
 export * from "./app-settings-handlers"
 export * from "./chat-handlers"
+export * from "./context-report-handlers"
 export * from "./data-handlers"
 export * from "./generated-file-handlers"
 export * from "./mcp-server-handlers"

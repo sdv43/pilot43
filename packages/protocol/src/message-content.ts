@@ -202,33 +202,59 @@ export function getFileAttachmentDataUrl(
   return `data:${attachment.mediaType};base64,${attachment.content}`
 }
 
-export function serializeUserMessageContent(
+export interface SerializedAttachmentPart {
+  attachment: Attachment
+  id: string
+  text: string
+}
+
+export interface SerializedUserMessageParts {
+  attachmentParts: SerializedAttachmentPart[]
+  attachmentsText: string
+  requestBlock: string
+  text: string
+}
+
+/**
+ * The exact pieces `serializeUserMessageContent` joins, so previews can show
+ * text and attachments separately without changing what the model receives.
+ */
+export function serializeUserMessageParts(
   message: Pick<
     MessageUser,
     "attachmentReferences" | "attachments" | "content"
   >,
   commands: LegacyCommandPrompt[] = [],
-): string {
+): SerializedUserMessageParts {
   const requestContent = expandSlashCommands(message.content, commands)
 
   if (message.attachments.length === 0) {
-    return `<userRequest>\n${requestContent}\n</userRequest>`
+    const requestBlock = `<userRequest>\n${requestContent}\n</userRequest>`
+
+    return {
+      attachmentParts: [],
+      attachmentsText: "",
+      requestBlock,
+      text: requestBlock,
+    }
   }
 
   const attachmentIdByIndex = buildAttachmentIdByIndex(
     message.attachments,
     message.attachmentReferences ?? [],
   )
-
-  const attachmentText = message.attachments
-    .map((attachment, attachmentIndex) =>
-      serializeAttachment(
-        attachment,
+  const attachmentParts = message.attachments.map(
+    (attachment, attachmentIndex): SerializedAttachmentPart => {
+      const id =
         attachmentIdByIndex.get(attachmentIndex) ??
-          getFallbackAttachmentId(attachment),
-      ),
-    )
-    .join("\n\n")
+        getFallbackAttachmentId(attachment)
+
+      return { attachment, id, text: serializeAttachment(attachment, id) }
+    },
+  )
+  const attachmentsText = `<attachments>\n${attachmentParts
+    .map((part) => part.text)
+    .join("\n\n")}\n</attachments>`
 
   const resolvedContent = expandSlashCommands(
     replaceAttachmentReferences(
@@ -238,10 +264,26 @@ export function serializeUserMessageContent(
     ),
     commands,
   )
+  const requestBlock = resolvedContent
+    ? `<userRequest>\n${resolvedContent}\n</userRequest>`
+    : ""
 
-  if (!resolvedContent) {
-    return `<attachments>\n${attachmentText}\n</attachments>`
+  return {
+    attachmentParts,
+    attachmentsText,
+    requestBlock,
+    text: requestBlock
+      ? `${attachmentsText}\n\n${requestBlock}`
+      : attachmentsText,
   }
+}
 
-  return `<attachments>\n${attachmentText}\n</attachments>\n\n<userRequest>\n${resolvedContent}\n</userRequest>`
+export function serializeUserMessageContent(
+  message: Pick<
+    MessageUser,
+    "attachmentReferences" | "attachments" | "content"
+  >,
+  commands: LegacyCommandPrompt[] = [],
+): string {
+  return serializeUserMessageParts(message, commands).text
 }

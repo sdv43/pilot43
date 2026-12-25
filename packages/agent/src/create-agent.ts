@@ -7,6 +7,8 @@ import type { Toolset } from "./tools/types"
 import {
   handleAppSettingsGet,
   handleAppSettingsUpdate,
+  handleChatContextBreakdownGet,
+  handleChatContextSectionGet,
   handleChatDelete,
   handleChatGetByWorkspace,
   handleChatHistoryCompact,
@@ -109,6 +111,10 @@ export function createAgent({
       chatHistoryCompact: (...args) => handleChatHistoryCompact(ctx, ...args),
       chatTokenEstimateGet: (...args) =>
         handleChatTokenEstimateGet(ctx, ...args),
+      chatContextBreakdownGet: (...args) =>
+        handleChatContextBreakdownGet(ctx, ...args),
+      chatContextSectionGet: (...args) =>
+        handleChatContextSectionGet(ctx, ...args),
       chatMessageRunGet: (...args) => handleChatMessageRunGet(ctx, ...args),
       chatMessageRunRetry: (...args) => handleChatMessageRunRetry(ctx, ...args),
       chatMessageRunResume: (...args) =>

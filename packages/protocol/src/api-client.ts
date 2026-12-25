@@ -1,4 +1,10 @@
 import type {
+  ContextReportQuery,
+  ContextReportSectionKey,
+  ContextReportSectionMap,
+  ContextReportSummary,
+} from "./context-report"
+import type {
   AppSettings,
   Chat,
   ChatSettings,
@@ -88,6 +94,21 @@ export interface BackendApi {
    * plus the tokens of assistant messages produced after it.
    */
   chatTokenEstimateGet(chatId?: Chat["id"] | null): Promise<null | number>
+
+  /**
+   * Estimated size of the next request broken down into its seven parts,
+   * reconciled to the same total `chatTokenEstimateGet` reports (plus the
+   * draft) so popup rows sum to the footer number.
+   */
+  chatContextBreakdownGet(
+    query: ContextReportQuery,
+  ): Promise<ContextReportSummary>
+
+  /** Full content of one context report section, loaded on demand. */
+  chatContextSectionGet<S extends ContextReportSectionKey>(
+    query: ContextReportQuery,
+    section: S,
+  ): Promise<ContextReportSectionMap[S]>
 
   chatMessageRunGet(chatId: Chat["id"]): Promise<MessageRun[]>
   /**

@@ -13,6 +13,8 @@ const backendApiMethodMap: Record<keyof BackendApi, true> = {
   chatMessageSend: true,
   chatHistoryCompact: true,
   chatTokenEstimateGet: true,
+  chatContextBreakdownGet: true,
+  chatContextSectionGet: true,
   chatMessageRunGet: true,
   chatMessageRunRetry: true,
   chatMessageRunResume: true,

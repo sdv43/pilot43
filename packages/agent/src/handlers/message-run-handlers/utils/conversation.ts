@@ -19,7 +19,7 @@ import {
 const maxSummaryFailures = 2
 
 /** Share of the context window old tool results may take at most. */
-const toolResultsWindowShare = 0.3
+export const toolResultsWindowShare = 0.3
 
 export type Conversation = Awaited<ReturnType<typeof createConversation>>
 

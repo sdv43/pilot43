@@ -9,6 +9,7 @@ export default defineConfig({
     modulePreload: false,
     rollupOptions: {
       input: {
+        contextReport: "context-report.html",
         offscreen: "offscreen.html",
         sandbox: "sandbox.html",
       },
