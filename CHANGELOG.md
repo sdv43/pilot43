@@ -1,3 +1,10 @@
+# [2.6.0](https://github.com/sdv43/pilot43/compare/v2.5.0...v2.6.0) (2026-12-25)
+
+### Features
+
+- add context report functionality with various utilities and components ([8f4996e](https://github.com/sdv43/pilot43/commit/8f4996e8ca31a8ef1dd427e09c12a85fc9ed1e58))
+- implement provider error handling and retry logic ([fc5a919](https://github.com/sdv43/pilot43/commit/fc5a9190495a819f55beaedf1ccc0f8ec3325362))
+
 # [2.5.0](https://github.com/sdv43/pilot43/compare/v2.4.0...v2.5.0) (2026-11-21)
 
 ### Features
