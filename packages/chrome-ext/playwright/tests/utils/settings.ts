@@ -5,6 +5,7 @@ export const settingsTabs = {
   General: "general",
   Workspaces: "workspaces",
   Providers: "providers",
+  Skills: "skills",
   MCP: "mcp",
   Prompts: "prompts",
 } as const

@@ -1,0 +1,46 @@
+.banner {
+  display: flex;
+  gap: var(--space-10);
+  align-items: flex-start;
+
+  padding: var(--space-12);
+  border: 1px solid color-mix(in srgb, var(--info-default) 30%, transparent);
+  border-radius: var(--radius-md);
+
+  background-color: var(--info-subtle);
+}
+
+.bannerIcon {
+  flex-shrink: 0;
+
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+
+  color: var(--info-default);
+}
+
+.bannerText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.bannerTitle {
+  font: var(--font-body-medium);
+  color: var(--text-primary);
+}
+
+.bannerDetail {
+  font: var(--font-caption);
+  color: var(--text-secondary);
+}
+
+.description {
+  min-height: 72px;
+}
+
+.instructions {
+  min-height: 200px;
+}

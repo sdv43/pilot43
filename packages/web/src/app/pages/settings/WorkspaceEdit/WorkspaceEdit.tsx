@@ -1,11 +1,17 @@
-import { Navigate, useParams } from "react-router"
+import type { McpServer, Workspace } from "@pilot43/protocol"
+
+import { Navigate, Outlet, useParams } from "react-router"
 
 import { useMcpServerGet } from "../../../../queries/mcpServer"
 import { useWorkspaceGet } from "../../../../queries/workspace"
 import { paths } from "../../../../shared/routes"
-import { WorkspaceForm } from "./components/WorkspaceForm"
+import { useWorkspaceDraft } from "./hooks/useWorkspaceDraft"
+import { type WorkspaceEditContextValue } from "./types"
 
-/** `/settings/workspaces/new` and `/settings/workspaces/:workspaceId`. */
+/**
+ * `/settings/workspaces/new` and `/settings/workspaces/:workspaceId`.
+ * Holds the shared workspace draft for the form and its Skills / MCP subpages.
+ */
 export function WorkspaceEdit() {
   const { workspaceId } = useParams()
   const { data: workspaces } = useWorkspaceGet()
@@ -22,10 +28,28 @@ export function WorkspaceEdit() {
   }
 
   return (
-    <WorkspaceForm
+    <WorkspaceDraftOutlet
       key={workspace?.id ?? "new"}
       servers={servers}
       workspace={workspace}
     />
   )
+}
+
+function WorkspaceDraftOutlet({
+  servers,
+  workspace,
+}: {
+  servers: McpServer[]
+  workspace: undefined | Workspace
+}) {
+  const { draft, update } = useWorkspaceDraft(workspace, servers)
+  const context: WorkspaceEditContextValue = {
+    draft,
+    servers,
+    update,
+    workspace,
+  }
+
+  return <Outlet context={context} />
 }

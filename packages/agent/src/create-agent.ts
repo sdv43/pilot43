@@ -41,6 +41,10 @@ import {
   handlePromptDelete,
   handlePromptGet,
   handlePromptUpdate,
+  handleSkillCreate,
+  handleSkillDelete,
+  handleSkillGet,
+  handleSkillUpdate,
   handleWorkspaceCreate,
   handleWorkspaceDelete,
   handleWorkspaceGet,
@@ -150,6 +154,11 @@ export function createAgent({
       promptCreate: (...args) => handlePromptCreate(ctx, ...args),
       promptUpdate: (...args) => handlePromptUpdate(ctx, ...args),
       promptDelete: (...args) => handlePromptDelete(ctx, ...args),
+
+      skillGet: () => handleSkillGet(ctx),
+      skillCreate: (...args) => handleSkillCreate(ctx, ...args),
+      skillUpdate: (...args) => handleSkillUpdate(ctx, ...args),
+      skillDelete: (...args) => handleSkillDelete(ctx, ...args),
 
       dataDeleteAll: (...args) => handleDataDeleteAll(ctx, ...args),
     },

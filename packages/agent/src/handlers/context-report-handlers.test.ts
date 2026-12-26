@@ -5,7 +5,7 @@ import type {
   Workspace,
 } from "@pilot43/protocol"
 
-import { getToolResultImages } from "@pilot43/protocol"
+import { builtinSkills, getToolResultImages } from "@pilot43/protocol"
 import { describe, expect, it, vi } from "vitest"
 
 import type { Tool } from "../tools/types"
@@ -16,6 +16,7 @@ import {
   handleChatContextBreakdownGet,
   handleChatContextSectionGet,
 } from "./context-report-handlers"
+import { buildSkillsCatalogText } from "./message-run-handlers/utils/prepare-run"
 
 function makeTool(
   name: string,
@@ -124,6 +125,7 @@ function setupContext(options: {
   ctx.store.getAppSettings.mockResolvedValue({ id: "app" })
   ctx.store.getModelProviderById.mockResolvedValue(undefined)
   ctx.store.getAllPrompts.mockResolvedValue([])
+  ctx.store.getAllSkills.mockResolvedValue([])
 
   ctx.toolset = {
     providers: [
@@ -237,6 +239,7 @@ describe("context report handlers", () => {
     expect(summary.systemSources.map((source) => source.kind)).toEqual([
       "base",
       "tool",
+      "skills",
       "workspace",
     ])
   })
@@ -259,6 +262,7 @@ describe("context report handlers", () => {
       [
         "You are Pilot43, a browser assistant.",
         '<tool_instructions source="mcp__github">\nUse github tools carefully.\n</tool_instructions>',
+        `<available_skills>\n${buildSkillsCatalogText(builtinSkills)}\n</available_skills>`,
         "<workspace_instructions>\nAlways answer briefly.\n</workspace_instructions>",
       ].join("\n\n"),
     )
@@ -267,13 +271,36 @@ describe("context report handlers", () => {
       section.text,
     )
     expect(section.sources[1]?.innerText).toBe("Use github tools carefully.")
-    expect(section.sources[2]?.innerText).toBe("Always answer briefly.")
+    expect(section.sources[2]?.innerText).toBe(
+      buildSkillsCatalogText(builtinSkills),
+    )
+    expect(section.sources[3]?.innerText).toBe("Always answer briefly.")
     expect(
       section.sources.reduce((total, source) => total + source.tokens, 0),
     ).toBe(section.tokens)
 
     const summary = await handleChatContextBreakdownGet(ctx, baseQuery())
     expect(section.tokens).toBe(summary.systemTokens)
+  })
+
+  it("omits the skills source when every skill is disabled in the workspace", async () => {
+    const ctx = setupContext({ chat: makeChat() })
+    ctx.store.getWorkspaceById.mockResolvedValue({
+      ...workspace,
+      skills: { disabled: [], enableNewSkills: false, enabled: [] },
+    })
+
+    const section = await handleChatContextSectionGet(
+      ctx,
+      baseQuery(),
+      "system",
+    )
+
+    expect(section.sources.map((source) => source.kind)).toEqual([
+      "base",
+      "workspace",
+    ])
+    expect(section.text).not.toContain("available_skills")
   })
 
   it("builds tool groups and input schemas with matching token sums", async () => {

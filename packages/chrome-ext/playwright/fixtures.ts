@@ -310,6 +310,18 @@ function createApiClient(): MockedApi {
     promptDelete: function (_id) {
       throw new Error("Function promptDelete not implemented.")
     },
+    skillGet: function () {
+      throw new Error("Function skillGet not implemented.")
+    },
+    skillCreate: function (_skill) {
+      throw new Error("Function skillCreate not implemented.")
+    },
+    skillUpdate: function (_skill) {
+      throw new Error("Function skillUpdate not implemented.")
+    },
+    skillDelete: function (_id) {
+      throw new Error("Function skillDelete not implemented.")
+    },
     dataDeleteAll: function () {
       throw new Error("Function dataDeleteAll not implemented.")
     },

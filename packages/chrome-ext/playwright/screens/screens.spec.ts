@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test"
 
 import { test } from "../fixtures"
-import { seedMocks, workspaces } from "./seed"
+import { builtinSkill, seedMocks, skills, workspaces } from "./seed"
 
 /** `SCREENS_THEME=dark` renders the dark theme into `screens-dark`. */
 const theme = process.env.SCREENS_THEME === "dark" ? "dark" : "light"
@@ -39,7 +39,14 @@ test("history", async ({ sidepanelPage }) => {
 test("settings", async ({ sidepanelPage }) => {
   await sidepanelPage.open()
   const { page } = sidepanelPage
-  for (const tab of ["general", "workspaces", "providers", "mcp", "prompts"]) {
+  for (const tab of [
+    "general",
+    "workspaces",
+    "providers",
+    "skills",
+    "mcp",
+    "prompts",
+  ]) {
     await page.goto(`${page.url().split("#")[0]}#/settings/${tab}`)
     await shot(page, `settings-${tab}`)
   }
@@ -188,9 +195,143 @@ test("fixes", async ({ sidepanelPage }) => {
 
   // Permission selector menu.
   await page.goto(`${base()}#/settings/workspaces/w1`)
+  await page.getByTestId("workspace-mcp-row").click()
   await page.getByRole("button", { name: "Expand Built-in tools" }).click()
   await page.getByTestId("permission-tool").nth(1).getByRole("button").click()
   await page.getByRole("menuitemradio").first().waitFor()
-  await page.getByText("Tool permissions").scrollIntoViewIfNeeded()
+  await page.getByTestId("permission-group").first().scrollIntoViewIfNeeded()
   await shot(page, "fix-permission-menu")
+})
+
+test("skills screens", async ({ sidepanelPage }) => {
+  const { mocks, page } = sidepanelPage
+  const base = () => page.url().split("#")[0]
+  const skillShot = async (name: string) => {
+    await page.mouse.move(0, 0)
+    await shot(page, name)
+  }
+
+  const skillIds = skills.map((skill) => skill.id)
+  const enabledIds = [skills[0].id, skills[1].id, builtinSkill.id]
+
+  const productResearch = {
+    ...workspaces[0],
+    color: "blue" as const,
+    mcpServers: ["github", "linear", "figma"],
+    name: "Product Research",
+    skills: {
+      disabled: skillIds.filter((id) => !enabledIds.includes(id)),
+      enableNewSkills: true,
+      enabled: [],
+    },
+    systemPrompt:
+      "You are a product research assistant. Cite sources, prefer primary data, and summarise findings as short bullet lists.",
+    toolPermissions: {
+      mcp: {
+        github: {
+          level: "ask" as const,
+          tools: {
+            mcp__github__get_issue: "allow" as const,
+            mcp__github__list_issues: "allow" as const,
+            mcp__github__search_issues: "allow" as const,
+          },
+        },
+      },
+    },
+  }
+  const sideProjectSkills = {
+    disabled: [skills[1].id, skills[3].id],
+    enableNewSkills: true,
+    enabled: [skills[2].id],
+  }
+  const mockWorkspaces = [
+    productResearch,
+    { ...workspaces[1], name: "Engineering", skills: productResearch.skills },
+    { ...workspaces[2], name: "Marketing", skills: productResearch.skills },
+    {
+      id: "w4",
+      lastSelectedChatId: null,
+      name: "Personal",
+      skills: sideProjectSkills,
+    },
+  ]
+
+  mocks.workspaceGet = async () => mockWorkspaces
+  mocks.workspaceUpdate = async (workspace) => workspace
+  mocks.mcpServerGet = async () => [
+    { name: "github", type: "http", url: "https://github.example.com/mcp" },
+    { name: "linear", type: "http", url: "https://linear.example.com/mcp" },
+    { name: "figma", type: "http", url: "https://figma.example.com/mcp" },
+    { name: "filesystem", type: "http", url: "https://fs.example.com/mcp" },
+  ]
+  mocks.modelToolGet = async () =>
+    ["fetch", "read_webpage", "run_js", "generate_file"].map((name) => ({
+      description: `${name} description`,
+      id: name,
+      name,
+      shortDescription: `${name} short description`,
+    }))
+  mocks.mcpServerToolsGet = async (server) =>
+    Array.from({ length: 12 }, (_, index) => ({
+      description: `${server.name} tool ${index + 1}`,
+      id: `mcp__${server.name}__tool_${index + 1}`,
+      name: `mcp__${server.name}__tool_${index + 1}`,
+    }))
+
+  // 1 · Settings — Skills (pr-review on all 4; make 2 of 4 workspaces for variety below)
+  await sidepanelPage.open()
+  await page.goto(`${base()}#/settings/skills`)
+  await skillShot("skills-01-settings")
+
+  // 2 · Add skill
+  await page.getByTestId("new-skill").click()
+  await skillShot("skills-02-add")
+
+  // 10 · Validation errors
+  await page.getByTestId("skill-name-input").fill("Release Notes!")
+  await page.getByTestId("skill-save").click()
+  await skillShot("skills-10-validation-errors")
+
+  // 11 · Import error (fresh form, then failed import)
+  await page.goto(`${base()}#/settings/skills/new`)
+  await page.reload()
+  await page.getByTestId("skill-file-input").setInputFiles({
+    buffer: Buffer.from("plain notes without front matter"),
+    mimeType: "text/markdown",
+    name: "notes.md",
+  })
+  await skillShot("skills-11-import-error")
+
+  // 3 · Edit skill
+  await page.goto(`${base()}#/settings/skills/s-release-notes`)
+  await skillShot("skills-03-edit")
+
+  // 4 · Delete skill
+  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  await page.getByRole("dialog").waitFor()
+  await skillShot("skills-04-delete")
+  await page.keyboard.press("Escape")
+
+  // 8 · Built-in skill
+  await page.goto(`${base()}#/settings/skills/${builtinSkill.id}`)
+  await skillShot("skills-08-builtin")
+
+  // 5 · Edit workspace
+  await page.goto(`${base()}#/settings/workspaces/w1`)
+  await skillShot("skills-05-edit-workspace")
+
+  // 6 · Workspace skills
+  await page.getByTestId("workspace-skills-row").click()
+  await skillShot("skills-06-workspace-skills")
+
+  // 7 · Workspace MCP & tools
+  await page.goto(`${base()}#/settings/workspaces/w1`)
+  await page.getByTestId("workspace-mcp-row").click()
+  await skillShot("skills-07-workspace-mcp")
+
+  // 9 · No skills yet (user skills list is empty; built-in stays)
+  mocks.skillGet = async () => [builtinSkill]
+  await page.goto(`${base()}#/settings/skills`)
+  await page.reload()
+  await skillShot("skills-09-no-skills")
 })

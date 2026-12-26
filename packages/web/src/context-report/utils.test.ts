@@ -155,6 +155,14 @@ describe("context report formatting and urls", () => {
         { kind: "workspace" },
       ]),
     ).toBe("base instructions, 2 MCP servers and the workspace")
+
+    expect(
+      describeSystemSources([
+        { kind: "base" },
+        { kind: "skills" },
+        { kind: "workspace" },
+      ]),
+    ).toBe("base instructions, the skills catalog and the workspace")
   })
 
   it("exports exact system text, image descriptions and overview text", () => {

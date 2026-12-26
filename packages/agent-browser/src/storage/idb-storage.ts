@@ -103,6 +103,7 @@ export function createIdbStorage(): AgentStorage {
     },
     modelProviders: createCollection("modelProviders"),
     prompts: createCollection("prompts"),
+    skills: createCollection("skills"),
     workspaces: createCollection("workspaces"),
   }
 }

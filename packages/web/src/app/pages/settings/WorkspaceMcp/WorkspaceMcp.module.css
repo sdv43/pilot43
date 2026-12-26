@@ -1,0 +1,9 @@
+.hint {
+  margin: 0;
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}
+
+.spacer {
+  flex: 1;
+}

@@ -884,4 +884,136 @@ test.describe("Backend", () => {
       await server.close()
     }
   })
+
+  test("lists enabled skills in system prompt and loads instructions via load_skill", async ({
+    context,
+    extensionId,
+  }) => {
+    const skillInstructions =
+      "# Release notes\n\n1. Group changes by theme.\n2. Link each PR."
+    const server = await startFakeOpenAIServer([
+      {
+        toolCalls: [
+          {
+            arguments: { name: "release-notes" },
+            id: "call-load-skill",
+            name: "load_skill",
+          },
+        ],
+      },
+      { content: "Drafted release notes." },
+      {
+        toolCalls: [
+          {
+            arguments: { name: "release-notes" },
+            id: "call-load-disabled",
+            name: "load_skill",
+          },
+        ],
+      },
+      { content: "Skill unavailable." },
+    ])
+
+    try {
+      const page = await openExtensionPage(context, extensionId)
+      const skill = await callBackend(page, "skillCreate", {
+        description: "Turn merged PRs into release notes",
+        instructions: skillInstructions,
+        name: "release-notes",
+      })
+      expect(skill.builtin).toBe(false)
+      expect(
+        (await callBackend(page, "skillGet")).map((item) => item.name),
+      ).toContain("release-notes")
+
+      const enabledChat = await startChat(page, server, {
+        content: "Write release notes",
+        workspace: { name: "With skills" },
+      })
+      const firstRun = await waitForMessageRunStatus(
+        page,
+        enabledChat.chatId,
+        "completed",
+      )
+      expect(getReplies(firstRun)).toContain("Drafted release notes.")
+
+      const skillRun = firstRun.assistantMessages
+        .filter((message) => message.role === "assistant")
+        .find((message) =>
+          message.tools.some((tool) => tool.name === "load_skill"),
+        )
+      const skillToolCall = skillRun?.tools.find(
+        (tool) => tool.name === "load_skill",
+      )
+      expect(skillToolCall?.result).toMatchObject({
+        instructions: skillInstructions,
+        name: "release-notes",
+        ok: true,
+      })
+
+      const firstRequest = server.requests[0]
+      expect(firstRequest.tools?.map((tool) => tool.function.name)).toContain(
+        "load_skill",
+      )
+      const systemText = String(firstRequest.messages[0]?.content ?? "")
+      expect(systemText).toContain("<available_skills>")
+      expect(systemText).toContain('<skill name="release-notes">')
+      expect(systemText).toContain("Turn merged PRs into release notes")
+      expect(systemText).not.toContain("1. Group changes by theme.")
+
+      // The loaded instructions reach the model on the next request of the run.
+      const toolMessages = server.requests[1]?.messages.filter(
+        (message) => message.role === "tool",
+      )
+      expect(JSON.stringify(toolMessages)).toContain(
+        "1. Group changes by theme.",
+      )
+
+      // Second run in a workspace where the skill is switched off.
+      const offWorkspace = await callBackend(page, "workspaceCreate", {
+        name: "Skills off",
+        skills: { disabled: [], enableNewSkills: false, enabled: [] },
+      })
+      const offSend = await callBackend(
+        page,
+        "chatMessageSend",
+        "",
+        { attachmentReferences: [], attachments: [], content: "Try skill" },
+        { name: "fake-model", providerId: enabledChat.provider.id },
+        offWorkspace.id,
+      )
+      const offRun = await waitForMessageRunStatus(
+        page,
+        offSend.chatId,
+        "completed",
+      )
+      expect(getReplies(offRun)).toContain("Skill unavailable.")
+
+      const offFirstRequest = server.requests[2]
+      const offSystemText = String(offFirstRequest.messages[0]?.content ?? "")
+      expect(offSystemText).not.toContain('<skill name="release-notes">')
+
+      const offAssistant = offRun.assistantMessages
+        .filter((message) => message.role === "assistant")
+        .find((message) =>
+          message.tools.some((tool) => tool.name === "load_skill"),
+        )
+      expect(
+        offAssistant?.tools.find((tool) => tool.name === "load_skill")?.result,
+      ).toMatchObject({ ok: false })
+
+      // Deleting a skill also cleans workspace selections.
+      await callBackend(page, "workspaceUpdate", {
+        ...offWorkspace,
+        skills: { disabled: [], enableNewSkills: false, enabled: [skill.id] },
+      })
+      await callBackend(page, "skillDelete", skill.id)
+      const updatedWorkspace = (await callBackend(page, "workspaceGet")).find(
+        (workspace) => workspace.id === offWorkspace.id,
+      )
+      expect(updatedWorkspace?.skills?.enabled).toEqual([])
+    } finally {
+      await server.close()
+    }
+  })
 })

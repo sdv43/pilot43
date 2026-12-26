@@ -5,6 +5,7 @@ import type {
   ModelProviderModel,
   ModelTool,
   Prompt,
+  Skill,
   Workspace,
 } from "@pilot43/protocol"
 
@@ -463,10 +464,69 @@ export const prompts: Prompt[] = [
   },
 ]
 
+export const builtinSkill: Skill = {
+  builtin: true,
+  description:
+    "Helps you write a new skill from a chat. Use when asked to create or improve a skill.",
+  id: "builtin-skill-creator",
+  instructions: [
+    "# Skill creator",
+    "",
+    "1. Ask what the skill should do and when to use it.",
+    "2. Propose a name and description.",
+    "3. Draft the instructions as short, numbered steps.",
+    "4. Show the draft and ask for changes before saving.",
+  ].join("\n"),
+  name: "skill-creator",
+}
+
+export const skills: Skill[] = [
+  {
+    builtin: false,
+    description: "Review a GitHub pull request for bugs and risky changes",
+    id: "s-pr-review",
+    instructions: "# PR review\n\n1. Read the diff.",
+    name: "pr-review",
+  },
+  {
+    builtin: false,
+    description:
+      "Turn merged PRs and issues into release notes. Use when asked for a changelog or release announcement.",
+    id: "s-release-notes",
+    instructions: [
+      "# Release notes",
+      "",
+      "1. Collect merged PRs and closed issues since the last tag.",
+      "2. Group them: Features, Fixes, Breaking changes.",
+      "3. Describe each in one sentence, from the user's point of view.",
+      "4. Skip internal refactoring.",
+      "",
+      "## Output",
+      "Markdown, newest changes first.",
+    ].join("\n"),
+    name: "release-notes",
+  },
+  {
+    builtin: false,
+    description: "Compare products and collect sources into a table",
+    id: "s-competitor-research",
+    instructions: "# Competitor research\n\n1. Collect sources.",
+    name: "competitor-research",
+  },
+  {
+    builtin: false,
+    description: "Summarise a transcript into decisions and action items",
+    id: "s-meeting-notes",
+    instructions: "# Meeting notes\n\n1. Extract decisions.",
+    name: "meeting-notes",
+  },
+]
+
 /** Installs seeded handlers on the mocked backend. */
 export function seedMocks(mocks: MockedApi) {
   let workspaceList = [...workspaces]
   let chatList = [...chats]
+  let skillList = [...skills]
 
   mocks.appSettingsGet = async () => ({
     id: "app",
@@ -558,6 +618,19 @@ export function seedMocks(mocks: MockedApi) {
           },
         ]
   mocks.promptGet = async () => prompts
+  mocks.skillGet = async () => [...skillList, builtinSkill]
+  mocks.skillCreate = async (skill) => {
+    const created = { ...skill, builtin: false, id: `s-new-${Date.now()}` }
+    skillList = [...skillList, created]
+    return created
+  }
+  mocks.skillUpdate = async (skill) => {
+    skillList = skillList.map((item) => (item.id === skill.id ? skill : item))
+    return skill
+  }
+  mocks.skillDelete = async (id) => {
+    skillList = skillList.filter((item) => item.id !== id)
+  }
   mocks.pageContentGet = async () => [
     {
       id: 1,

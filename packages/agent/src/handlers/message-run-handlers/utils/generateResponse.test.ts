@@ -120,6 +120,7 @@ beforeEach(() => {
   }
 
   ctx.store.getAllPrompts.mockResolvedValue([])
+  ctx.store.getAllSkills.mockResolvedValue([])
   ctx.store.getAppSettings.mockResolvedValue({ id: "app" })
   ctx.store.getChatById.mockResolvedValue(chat)
   ctx.store.getMessageRunById.mockResolvedValue(messageRun)

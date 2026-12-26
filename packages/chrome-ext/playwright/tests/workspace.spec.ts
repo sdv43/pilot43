@@ -42,6 +42,7 @@ test.describe("Workspaces", () => {
     sidepanelPage.mocks.modelProviderGet = async () => []
     sidepanelPage.mocks.appSettingsGet = async () => ({ id: "app" })
     sidepanelPage.mocks.promptGet = async () => []
+    sidepanelPage.mocks.skillGet = async () => []
     sidepanelPage.mocks.mcpServerGet = async () => []
   })
 

@@ -259,7 +259,9 @@ export function SystemSourceSection({
       ? "as returned by the server, without the wrapper tag"
       : source.kind === "workspace"
         ? "from workspace settings, without the wrapper tag"
-        : "built into the extension, without a wrapper tag"
+        : source.kind === "skills"
+          ? "skill names and descriptions enabled in this workspace, without the wrapper tag"
+          : "built into the extension, without a wrapper tag"
   const bannerText =
     mode === "inner"
       ? source.note

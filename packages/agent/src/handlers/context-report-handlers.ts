@@ -29,9 +29,11 @@ import type {
 
 import {
   builtinPrompts,
+  builtinSkills,
   contextReportCategories,
   contextReportChatNotFoundMessage,
   defaultHistorySummaryThreshold,
+  filterSkillsForWorkspace,
   getBase64ByteLength,
   getFileAttachmentDataUrl,
   getKnownContextWindow,
@@ -66,6 +68,7 @@ import {
   imageTokens,
 } from "./message-run-handlers/utils/history-summary"
 import {
+  buildSkillsCatalogText,
   buildSystemPromptParts,
   filterToolsForWorkspace,
 } from "./message-run-handlers/utils/prepare-run"
@@ -335,14 +338,16 @@ async function buildContextReportModel(
   const workspace = workspaceId
     ? await ctx.store.getWorkspaceById(workspaceId)
     : undefined
-  const [messageRuns, settings, provider, allPrompts] = await Promise.all([
-    chat ? ctx.store.getMessageRunsByChat(chat.id) : Promise.resolve([]),
-    ctx.store.getAppSettings(),
-    query.model.providerId
-      ? ctx.store.getModelProviderById(query.model.providerId)
-      : Promise.resolve(undefined),
-    ctx.store.getAllPrompts(),
-  ])
+  const [messageRuns, settings, provider, allPrompts, userSkills] =
+    await Promise.all([
+      chat ? ctx.store.getMessageRunsByChat(chat.id) : Promise.resolve([]),
+      ctx.store.getAppSettings(),
+      query.model.providerId
+        ? ctx.store.getModelProviderById(query.model.providerId)
+        : Promise.resolve(undefined),
+      ctx.store.getAllPrompts(),
+      ctx.store.getAllSkills(),
+    ])
 
   const contextWindow =
     query.model.contextWindow ??
@@ -371,10 +376,15 @@ async function buildContextReportModel(
   ])
   const tools = filterToolsForWorkspace(availableTools, workspace)
   const prompts: Prompt[] = [...builtinPrompts, ...allPrompts]
+  const enabledSkills = filterSkillsForWorkspace(
+    [...builtinSkills, ...userSkills],
+    workspace,
+  )
   const systemPromptParts = buildSystemPromptParts(
     ctx.systemPrompt(),
     workspace?.systemPrompt,
     toolInstructions,
+    buildSkillsCatalogText(enabledSkills),
   )
   const systemPrompt = systemPromptParts.map((part) => part.rawText).join("")
   const toolResultBudgetChars = Math.min(
@@ -1096,6 +1106,27 @@ function buildSystemSourceDescriptors(
         serverKey: workspace?.name ?? "workspace",
         sourceTypeLabel: "Workspace",
         tag: part.wrapperOpen ?? "<workspace_instructions>",
+        title,
+        wrapperOpen: part.wrapperOpen,
+      }
+    }
+
+    if (part.kind === "skills") {
+      const title = "Skills catalog"
+
+      return {
+        cardTitle: title,
+        chars: part.innerText.length,
+        editableLabel: "Managed per workspace in Settings → Skills",
+        id: part.id,
+        innerText: part.innerText,
+        kind: "skills",
+        note: `Sent inside ${part.wrapperOpen ?? "<available_skills>"}. Names and descriptions of skills enabled in this workspace. Full instructions are not here — the model loads them on demand with the load_skill tool, which then count under Tool calls & results.`,
+        rawText: part.rawText,
+        rawWeight: estimateTextTokens(part.rawText),
+        serverKey: "Workspace skills",
+        sourceTypeLabel: "Skills catalog",
+        tag: part.wrapperOpen ?? "<available_skills>",
         title,
         wrapperOpen: part.wrapperOpen,
       }

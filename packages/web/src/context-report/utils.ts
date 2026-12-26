@@ -190,7 +190,7 @@ export function getPartNavEntries(
 }
 
 export function describeSystemSources(
-  sources: readonly { kind: "base" | "tool" | "workspace" }[],
+  sources: readonly { kind: "base" | "skills" | "tool" | "workspace" }[],
 ): string {
   const parts: string[] = []
   if (sources.some((source) => source.kind === "base")) {
@@ -199,6 +199,9 @@ export function describeSystemSources(
   const toolCount = sources.filter((source) => source.kind === "tool").length
   if (toolCount > 0) {
     parts.push(`${toolCount} MCP ${toolCount === 1 ? "server" : "servers"}`)
+  }
+  if (sources.some((source) => source.kind === "skills")) {
+    parts.push("the skills catalog")
   }
   if (sources.some((source) => source.kind === "workspace")) {
     parts.push("the workspace")

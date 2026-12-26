@@ -7,6 +7,7 @@ import type {
   OpenAIModelProvider,
   OpenRouterModelProvider,
   Prompt,
+  Skill,
   Workspace,
 } from "@pilot43/protocol"
 
@@ -15,7 +16,7 @@ import { type IDBPDatabase, openDB } from "idb"
 import { type LegacyCommand, migrateCommandToPrompt } from "./migrations"
 
 const DB_NAME = "pilot43"
-const DB_VERSION = 5
+const DB_VERSION = 6
 
 export interface Pilot43DB {
   workspaces: {
@@ -47,6 +48,10 @@ export interface Pilot43DB {
   prompts: {
     key: string
     value: Prompt
+  }
+  skills: {
+    key: string
+    value: Skill
   }
   generatedFiles: {
     key: string
@@ -124,6 +129,11 @@ export async function getDB(): Promise<IDBPDatabase<Pilot43DB>> {
               db.deleteObjectStore("commands")
             })
         }
+      }
+
+      // Create skills store (v6)
+      if (oldVersion < 6 && !db.objectStoreNames.contains("skills")) {
+        db.createObjectStore("skills", { keyPath: "id" })
       }
     },
   })

@@ -1,8 +1,10 @@
-import type { Chat, Prompt, Workspace } from "@pilot43/protocol"
+import type { Chat, Prompt, Skill, Workspace } from "@pilot43/protocol"
 
 import {
   builtinPrompts,
+  builtinSkills,
   defaultHistorySummaryThreshold,
+  filterSkillsForWorkspace,
   resolveToolPermission,
 } from "@pilot43/protocol"
 
@@ -42,13 +44,20 @@ export async function prepareRun(
   const adapter = createModelAdapter(provider, modelName)
   const workspace = await ctx.store.getWorkspaceById(chat.workspaceId)
   // Resolving the tools may connect to MCP servers.
-  const [availableTools, toolInstructions] = await untilAborted(signal, () =>
-    Promise.all([
-      getEnabledTools(chat, ctx.toolset, { store: ctx.store }),
-      getToolInstructions(chat, ctx.toolset, { store: ctx.store }),
-    ]),
+  const [availableTools, toolInstructions, userSkills] = await untilAborted(
+    signal,
+    () =>
+      Promise.all([
+        getEnabledTools(chat, ctx.toolset, { store: ctx.store }),
+        getToolInstructions(chat, ctx.toolset, { store: ctx.store }),
+        ctx.store.getAllSkills(),
+      ]),
   )
   const settings = await ctx.store.getAppSettings()
+  const enabledSkills = filterSkillsForWorkspace(
+    [...builtinSkills, ...userSkills],
+    workspace,
+  )
 
   return {
     adapter,
@@ -63,6 +72,7 @@ export async function prepareRun(
       ctx.systemPrompt(),
       workspace?.systemPrompt,
       toolInstructions,
+      buildSkillsCatalogText(enabledSkills),
     ),
     tools: filterToolsForWorkspace(availableTools, workspace),
   }
@@ -97,18 +107,21 @@ export async function resolveRunTools(
 }
 
 /**
- * Appends the tool providers' instructions (e.g. MCP server instructions) and
- * then the workspace's instructions to the platform system prompt.
+ * Appends the tool providers' instructions (e.g. MCP server instructions), the
+ * enabled skills catalog and the workspace's instructions to the platform
+ * system prompt.
  */
 export function buildSystemPrompt(
   systemPrompt: string,
   workspaceSystemPrompt: string | undefined,
   toolInstructions: ToolInstructions[] = [],
+  skillsCatalogText = "",
 ): string {
   return buildSystemPromptParts(
     systemPrompt,
     workspaceSystemPrompt,
     toolInstructions,
+    skillsCatalogText,
   )
     .map((part) => part.rawText)
     .join("")
@@ -117,7 +130,7 @@ export function buildSystemPrompt(
 export interface SystemPromptPart {
   id: string
   innerText: string
-  kind: "base" | "tool" | "workspace"
+  kind: "base" | "skills" | "tool" | "workspace"
   rawText: string
   source: null | string
   wrapperClose: null | string
@@ -132,6 +145,7 @@ export function buildSystemPromptParts(
   systemPrompt: string,
   workspaceSystemPrompt: string | undefined,
   toolInstructions: ToolInstructions[] = [],
+  skillsCatalogText = "",
 ): SystemPromptPart[] {
   const blocks: Omit<SystemPromptPart, "rawText">[] = [
     {
@@ -152,6 +166,18 @@ export function buildSystemPromptParts(
       source,
       wrapperClose: "</tool_instructions>",
       wrapperOpen: `<tool_instructions source="${source}">`,
+    })
+  }
+
+  const catalog = skillsCatalogText.trim()
+  if (catalog) {
+    blocks.push({
+      id: "skills",
+      innerText: catalog,
+      kind: "skills",
+      source: null,
+      wrapperClose: "</available_skills>",
+      wrapperOpen: "<available_skills>",
     })
   }
 
@@ -179,4 +205,37 @@ export function buildSystemPromptParts(
       rawText: index < blocks.length - 1 ? `${section}\n\n` : section,
     }
   })
+}
+
+/**
+ * Inner text of the `<available_skills>` system prompt block: a short usage
+ * hint plus `<skill name="...">description</skill>` lines. XML-escaped so a
+ * user-authored description cannot break out of the catalog markup.
+ */
+export function buildSkillsCatalogText(skills: readonly Skill[]): string {
+  if (skills.length === 0) {
+    return ""
+  }
+
+  const lines = [
+    "These skills are enabled in this workspace. When a skill applies to the user's request, call the `load_skill` tool with its exact `name` to load its full instructions before following it.",
+  ]
+
+  for (const skill of skills) {
+    const description = skill.description.replace(/\s+/g, " ").trim()
+
+    lines.push(
+      `<skill name="${escapeXml(skill.name)}">${escapeXml(description)}</skill>`,
+    )
+  }
+
+  return lines.join("\n")
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
 }

@@ -1,0 +1,64 @@
+.importButton {
+  width: 100%;
+}
+
+.hiddenInput {
+  display: none;
+}
+
+.importError {
+  display: flex;
+  gap: var(--space-10);
+  align-items: flex-start;
+
+  margin-top: calc(-1 * var(--space-8));
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid color-mix(in srgb, var(--danger-default) 35%, transparent);
+  border-radius: var(--radius-md);
+
+  background-color: var(--danger-subtle);
+}
+
+.importErrorIcon {
+  flex-shrink: 0;
+
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+
+  color: var(--danger-text);
+}
+
+.importErrorText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.importErrorTitle {
+  font: var(--font-caption-medium);
+  color: var(--danger-text);
+}
+
+.importErrorDetail {
+  font: var(--font-caption);
+  color: var(--text-primary);
+}
+
+.counter {
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}
+
+.description {
+  min-height: 72px;
+}
+
+.instructions {
+  min-height: 240px;
+}
+
+.spacer {
+  flex: 1;
+}

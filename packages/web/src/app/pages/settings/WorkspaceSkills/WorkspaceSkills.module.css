@@ -1,0 +1,120 @@
+.search {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+
+  height: 32px;
+  padding: 0 var(--space-10);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+
+  color: var(--text-tertiary);
+
+  background-color: var(--bg-canvas);
+}
+
+.search:focus-within {
+  border-color: var(--accent-default);
+  box-shadow: var(--focus-ring);
+}
+
+.search > svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.searchInput {
+  flex: 1;
+
+  min-width: 0;
+  padding: 0;
+  border: none;
+
+  font: var(--font-body);
+  color: var(--text-primary);
+
+  background: none;
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--text-tertiary);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.skillRow {
+  cursor: pointer;
+
+  display: flex;
+  gap: var(--space-10);
+  align-items: flex-start;
+
+  padding: var(--space-10) var(--space-12);
+
+  background-color: var(--bg-canvas);
+}
+
+.skillRow:hover {
+  background-color: var(--bg-subtle);
+}
+
+.skillText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  min-width: 0;
+}
+
+.skillName {
+  font: var(--font-body-medium);
+  color: var(--text-primary);
+}
+
+.skillDescription {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+
+  font: var(--font-caption);
+  color: var(--text-secondary);
+}
+
+.enableNewRow {
+  display: flex;
+  gap: var(--space-12);
+  align-items: center;
+  justify-content: space-between;
+
+  padding: var(--space-12);
+}
+
+.enableNewText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  min-width: 0;
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-16);
+
+  font: var(--font-body);
+  color: var(--text-tertiary);
+  text-align: center;
+}

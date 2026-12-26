@@ -102,8 +102,10 @@ test.describe("Context breakdown and report (real backend integration)", () => {
       expect(systemSection.text).toContain("Always cite sources in answers.")
       expect(systemSection.sources.map((s) => s.kind)).toEqual([
         "base",
+        "skills",
         "workspace",
       ])
+      expect(systemSection.text).toContain("<available_skills>")
 
       const toolResultsSection = await callBackend(
         bootstrap,

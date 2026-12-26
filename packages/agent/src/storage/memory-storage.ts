@@ -99,6 +99,7 @@ export function createMemoryStorage(): AgentStorage {
     },
     modelProviders: createMemoryCollection(),
     prompts: createMemoryCollection(),
+    skills: createMemoryCollection(),
     workspaces: createMemoryCollection(),
   }
 }

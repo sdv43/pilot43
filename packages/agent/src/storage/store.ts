@@ -6,6 +6,7 @@ import { createGeneratedFileStore } from "./generated-file-store"
 import { createMessageRunStore } from "./message-run-store"
 import { createModelProviderStore } from "./model-provider-store"
 import { createPromptStore } from "./prompt-store"
+import { createSkillStore } from "./skill-store"
 import { createWorkspaceStore } from "./workspace-store"
 
 /**
@@ -22,6 +23,7 @@ export function createAgentStore(storage: AgentStorage) {
     ...createMessageRunStore(storage),
     ...createModelProviderStore(storage),
     ...createPromptStore(storage),
+    ...createSkillStore(storage),
     ...createWorkspaceStore(storage),
   }
 }

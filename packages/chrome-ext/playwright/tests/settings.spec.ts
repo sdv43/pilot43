@@ -5,6 +5,7 @@ import type {
   ModelTool,
   OpenAIModelProvider,
   Prompt,
+  Skill,
   Workspace,
 } from "@pilot43/protocol"
 import type { Page } from "@playwright/test"
@@ -88,6 +89,7 @@ interface SettingsState {
   mcpServers: McpServer[]
   mcpServerTools: Record<string, ModelTool[]>
   prompts: Prompt[]
+  skills: Skill[]
   providerModels: Record<string, ModelProviderModel[]>
   providers: ModelProvider[]
   tools: ModelTool[]
@@ -100,6 +102,7 @@ function setupSettingsMocks(sidepanelPage: { mocks: MockedApi }) {
     mcpServers: [],
     mcpServerTools: {},
     prompts: [],
+    skills: [],
     providerModels: {},
     providers: [],
     tools: [],
@@ -161,6 +164,25 @@ function setupSettingsMocks(sidepanelPage: { mocks: MockedApi }) {
   }
   mocks.promptDelete = async (id) => {
     state.prompts = state.prompts.filter((item) => item.id !== id)
+  }
+  mocks.skillGet = async () => state.skills
+  mocks.skillCreate = async (skill) => {
+    const created = {
+      ...skill,
+      builtin: false,
+      id: `skill-${state.skills.length + 1}`,
+    }
+    state.skills = [...state.skills, created]
+    return created
+  }
+  mocks.skillUpdate = async (skill) => {
+    state.skills = state.skills.map((item) =>
+      item.id === skill.id ? skill : item,
+    )
+    return skill
+  }
+  mocks.skillDelete = async (id) => {
+    state.skills = state.skills.filter((item) => item.id !== id)
   }
   mocks.workspaceGet = async () => state.workspaces
   mocks.workspaceUpdate = async (workspace) => {
@@ -1431,6 +1453,7 @@ test.describe("Settings", () => {
       await sidepanelPage.open()
       await openSettings(page, "Workspaces")
       await page.getByRole("button", { name: "Edit Workspace 1" }).click()
+      await page.getByTestId("workspace-mcp-row").click()
 
       // Every server is available by default; hide "docs".
       await expect(page.getByTestId("workspace-mcp-github")).toBeChecked()
@@ -1460,6 +1483,7 @@ test.describe("Settings", () => {
         page.getByTestId("permission-tool").filter({ hasText: "fetch" }),
       ).toHaveAttribute("data-disabled", "true")
 
+      await page.getByTestId("workspace-mcp-done").click()
       await page.getByTestId("workspace-save").click()
 
       await expect(page.getByTestId("workspace-row")).toBeVisible()
@@ -1491,6 +1515,7 @@ test.describe("Settings", () => {
       await sidepanelPage.open()
       await openSettings(page, "Workspaces")
       await page.getByRole("button", { name: "Edit Workspace 1" }).click()
+      await page.getByTestId("workspace-mcp-row").click()
 
       const group = page.getByTestId("permission-group").first()
 
@@ -1501,6 +1526,7 @@ test.describe("Settings", () => {
       await group.getByTestId("permission-group-reset").click()
       await expect(group).not.toContainText("custom")
 
+      await page.getByTestId("workspace-mcp-done").click()
       await page.getByTestId("workspace-save").click()
 
       await expect
@@ -1524,6 +1550,7 @@ test.describe("Settings", () => {
       await sidepanelPage.open()
       await openSettings(page, "Workspaces")
       await page.getByRole("button", { name: "Edit Workspace 1" }).click()
+      await page.getByTestId("workspace-mcp-row").click()
 
       const group = page
         .getByTestId("permission-group")
@@ -1542,6 +1569,7 @@ test.describe("Settings", () => {
         group.getByTestId("permission-tool").filter({ hasText: "search" }),
       ).toContainText("Custom")
 
+      await page.getByTestId("workspace-mcp-done").click()
       await page.getByTestId("workspace-save").click()
 
       await expect
@@ -1561,6 +1589,7 @@ test.describe("Settings", () => {
       await sidepanelPage.open()
       await openSettings(page, "Workspaces")
       await page.getByRole("button", { name: "Edit Workspace 1" }).click()
+      await page.getByTestId("workspace-mcp-row").click()
       await page.getByRole("button", { name: "Expand Built-in tools" }).click()
 
       const tools = page.getByTestId("permission-tool")

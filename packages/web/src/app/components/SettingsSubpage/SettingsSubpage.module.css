@@ -26,6 +26,10 @@
   background-color: var(--bg-canvas);
 }
 
+.content > * {
+  flex-shrink: 0;
+}
+
 .footer {
   display: flex;
   flex-shrink: 0;

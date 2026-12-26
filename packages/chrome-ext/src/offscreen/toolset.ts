@@ -4,6 +4,7 @@ import {
   askFollowupQuestionTool,
   fetchTool,
   generateFileTool,
+  loadSkillTool,
   updateTodoListTool,
 } from "@pilot43/agent"
 import { mcpToolProvider } from "@pilot43/agent"
@@ -24,6 +25,7 @@ export const toolset: Toolset = {
     generateFileTool,
     askFollowupQuestionTool,
     updateTodoListTool,
+    loadSkillTool,
   ],
   providers: [mcpToolProvider],
 }

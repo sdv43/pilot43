@@ -67,7 +67,7 @@ export interface ContextReportSystemSourceSummary {
   /** Character count of `innerText`. */
   chars: number
   id: string
-  kind: "base" | "tool" | "workspace"
+  kind: "base" | "skills" | "tool" | "workspace"
   percentOfSystem: number
   /** Share of the system prompt (0..1), computed from normalized tokens. */
   shareOfSystem: number

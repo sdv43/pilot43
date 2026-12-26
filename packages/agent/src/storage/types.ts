@@ -7,6 +7,7 @@ import type {
   OpenAIModelProvider,
   OpenRouterModelProvider,
   Prompt,
+  Skill,
   Workspace,
 } from "@pilot43/protocol"
 
@@ -65,5 +66,6 @@ export interface AgentStorage {
   }
   modelProviders: EntityCollection<ModelProvider>
   prompts: EntityCollection<Prompt>
+  skills: EntityCollection<Skill>
   workspaces: EntityCollection<Workspace>
 }

@@ -23,6 +23,30 @@ export interface Workspace extends EntityBase {
   mcpServers?: string[]
   /** Which tools run without asking. Missing entries use the defaults. */
   toolPermissions?: WorkspaceToolPermissions
+  /**
+   * Skills enabled in this workspace (by {@link Skill.id}). `undefined` enables
+   * every skill, including ones added later (workspaces saved before skills
+   * existed).
+   */
+  skills?: WorkspaceSkillSelection
+}
+
+/**
+ * Per-workspace skill enablement. A skill is enabled when its id is in
+ * `enabled`, or when `enableNewSkills` is true and its id is not in `disabled`.
+ * `enabled` and `disabled` never contain the same id.
+ */
+export interface WorkspaceSkillSelection {
+  /**
+   * Whether skills added later are enabled by default here. Switching this
+   * flag preserves the currently enabled skills and only changes what happens
+   * to skills added afterwards.
+   */
+  enableNewSkills: boolean
+  /** Skill ids explicitly switched on. */
+  enabled: string[]
+  /** Skill ids explicitly switched off. */
+  disabled: string[]
 }
 
 /**
@@ -547,6 +571,34 @@ export interface Prompt extends EntityBase {
    * this prompt's text when the conversation is sent to the model.
    */
   legacyCommandName?: string
+}
+
+/**
+ * A reusable instruction set the model can load on demand. Only enabled skills
+ * have their name and description listed in the system prompt (`<available_skills>`);
+ * the model fetches {@link instructions} by calling `load_skill` with {@link name}.
+ *
+ * Built-in skills ship with the extension and are read-only; user skills are
+ * created in Settings → Skills or imported from a `SKILL.md` file.
+ */
+export interface Skill extends EntityBase {
+  /**
+   * Unique identifier in lowercase kebab-case (`skillNamePattern`), matched by
+   * `load_skill` and stored as `name` in a `SKILL.md` front matter.
+   */
+  name: string
+  /**
+   * What the skill does and when to use it. Listed in the system prompt for
+   * every enabled skill; max {@link skillDescriptionMaxLength} characters.
+   */
+  description: string
+  /**
+   * Full Markdown instructions of the skill. Loaded only when the model calls
+   * `load_skill`.
+   */
+  instructions: string
+  /** `true` when the skill ships with the extension and is read-only. */
+  builtin: boolean
 }
 
 /**

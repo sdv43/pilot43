@@ -1,48 +1,45 @@
 import { workspaceSystemPromptMaxLength } from "@pilot43/protocol"
-import { TrashIcon, WrenchIcon } from "lucide-react"
+import { ServerIcon, SparklesIcon, TrashIcon } from "lucide-react"
 import { type FormEvent, useState } from "react"
-import { useNavigate } from "react-router"
+import { useNavigate, useOutletContext } from "react-router"
 
-import { useModelToolGet } from "../../../../../../queries/model"
+import { useSkillGet } from "../../../../../../queries/skill"
 import {
   useWorkspaceCreate,
   useWorkspaceUpdate,
 } from "../../../../../../queries/workspace"
 import { paths } from "../../../../../../shared/routes"
-import { BrandLogo } from "../../../../../components/BrandLogo"
 import { Button } from "../../../../../components/Button"
 import { Card } from "../../../../../components/Card"
 import { Field } from "../../../../../components/Field"
 import { Input } from "../../../../../components/Input"
+import { SettingsRow } from "../../../../../components/SettingsRow"
 import { SettingsSubpage } from "../../../../../components/SettingsSubpage"
 import { Textarea } from "../../../../../components/Textarea"
 import { toast } from "../../../../../components/ToastProvider"
 import { WorkspaceAvatar } from "../../../../../components/WorkspaceAvatar"
 import { DeleteWorkspaceDialog } from "../../../WorkspacesSettings/components/DeleteWorkspaceDialog"
-import { useWorkspaceDraft } from "../../hooks/useWorkspaceDraft"
+import { type WorkspaceEditContextValue } from "../../types"
+import { getMcpSummary, getSkillSummary } from "../../utils"
 import { ColorPicker } from "../ColorPicker"
-import { McpPermissionGroup } from "../McpPermissionGroup"
-import { PermissionGroup } from "../PermissionGroup"
-import { type WorkspaceFormProps } from "./types"
 import s from "./WorkspaceForm.module.css"
 
-export function WorkspaceForm({ servers, workspace }: WorkspaceFormProps) {
+/** Index subpage of `WorkspaceEdit`: workspace identity, prompt and summaries. */
+export function WorkspaceForm() {
   const navigate = useNavigate()
+  const { draft, servers, update, workspace } =
+    useOutletContext<WorkspaceEditContextValue>()
   const backTo = paths.settings("workspaces")
-  const { draft, update } = useWorkspaceDraft(workspace, servers)
   const [nameError, setNameError] = useState<null | string>(null)
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
-  const { data: tools = [] } = useModelToolGet()
+  const { data: skills = [] } = useSkillGet()
   const { isPending: isCreating, mutate: createWorkspace } =
     useWorkspaceCreate()
   const { isPending: isUpdating, mutate: updateWorkspace } =
     useWorkspaceUpdate()
-  const builtinTools = tools
-    .filter((tool) => !tool.hidden)
-    .map((tool) => ({
-      description: tool.shortDescription ?? tool.description,
-      name: tool.name,
-    }))
+
+  const skillSummary = getSkillSummary(skills, draft.skills)
+  const mcpSummary = getMcpSummary(servers, draft)
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -150,44 +147,46 @@ export function WorkspaceForm({ servers, workspace }: WorkspaceFormProps) {
           )}
         </Field>
 
-        <div className={s.group}>
-          <span className={s.label}>MCP servers & tool permissions</span>
-          <p className={s.hint}>
-            Switch a server off to hide it in this workspace. “Ask” pauses the
-            chat for approval; “Disabled” hides a tool. Changing a group keeps
-            per-tool choices; Reset clears them.
-          </p>
+        <div className={s.group} data-testid="workspace-skills-section">
+          <span className={s.label}>Skills</span>
           <Card>
-            <PermissionGroup
-              logo={<BrandLogo brand={null} fallback={WrenchIcon} />}
-              name="Built-in tools"
-              permissions={draft.toolPermissions}
-              source={{ type: "builtin" }}
-              tools={builtinTools}
-              onChange={(toolPermissions) => update({ toolPermissions })}
+            <SettingsRow
+              data-testid="workspace-skills-row"
+              description={
+                <span className={s.summaryDetail}>{skillSummary.detail}</span>
+              }
+              leading={
+                <span aria-hidden="true" className={s.rowIcon}>
+                  <SparklesIcon />
+                </span>
+              }
+              title={skillSummary.status}
+              onClick={() =>
+                void navigate(paths.settingsWorkspaceSkills(workspace?.id))
+              }
             />
-            {servers.map((server) => (
-              <McpPermissionGroup
-                key={server.name}
-                enabled={draft.mcpServers.includes(server.name)}
-                permissions={draft.toolPermissions}
-                server={server}
-                onChange={(toolPermissions) => update({ toolPermissions })}
-                onEnabledChange={(enabled) =>
-                  update({
-                    mcpServers: enabled
-                      ? [...draft.mcpServers, server.name]
-                      : draft.mcpServers.filter((name) => name !== server.name),
-                  })
-                }
-              />
-            ))}
           </Card>
-          {servers.length === 0 ? (
-            <p className={s.hint}>
-              No MCP servers yet. Add them in Settings → MCP.
-            </p>
-          ) : null}
+        </div>
+
+        <div className={s.group} data-testid="workspace-mcp-section">
+          <span className={s.label}>MCP servers & tools</span>
+          <Card>
+            <SettingsRow
+              data-testid="workspace-mcp-row"
+              description={
+                <span className={s.summaryDetail}>{mcpSummary.detail}</span>
+              }
+              leading={
+                <span aria-hidden="true" className={s.rowIcon}>
+                  <ServerIcon />
+                </span>
+              }
+              title={mcpSummary.status}
+              onClick={() =>
+                void navigate(paths.settingsWorkspaceMcp(workspace?.id))
+              }
+            />
+          </Card>
         </div>
       </SettingsSubpage>
       <DeleteWorkspaceDialog

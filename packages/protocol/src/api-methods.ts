@@ -41,6 +41,10 @@ const backendApiMethodMap: Record<keyof BackendApi, true> = {
   promptCreate: true,
   promptUpdate: true,
   promptDelete: true,
+  skillGet: true,
+  skillCreate: true,
+  skillUpdate: true,
+  skillDelete: true,
   dataDeleteAll: true,
 }
 

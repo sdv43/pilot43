@@ -23,12 +23,6 @@
   color: var(--text-secondary);
 }
 
-.hint {
-  margin: 0;
-  font: var(--font-caption);
-  color: var(--text-tertiary);
-}
-
 .counter {
   font: var(--font-caption);
   color: var(--text-tertiary);
@@ -36,4 +30,31 @@
 
 .spacer {
   flex: 1;
+}
+
+.rowIcon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+
+  color: var(--text-secondary);
+
+  background-color: var(--bg-muted);
+}
+
+.rowIcon > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.summaryDetail {
+  overflow: hidden;
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

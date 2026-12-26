@@ -1,4 +1,5 @@
 export { askFollowupQuestionTool } from "./ask-followup-question"
 export { fetchTool } from "./fetch"
 export { generateFileTool } from "./generate-file"
+export { loadSkillTool } from "./load-skill"
 export { updateTodoListTool } from "./update-todo-list"

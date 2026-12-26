@@ -23,6 +23,7 @@ import type {
   PageContent,
   PageContentSelection,
   Prompt,
+  Skill,
   Workspace,
 } from "./entities"
 import type { ApiNotificationSource } from "./notifications"
@@ -199,11 +200,23 @@ export interface BackendApi {
   promptUpdate(prompt: Prompt): Promise<Prompt>
   promptDelete(id: Prompt["id"]): Promise<void>
 
+  /** User skills ordered by name, followed by built-in skills. */
+  skillGet(): Promise<Skill[]>
+  skillCreate(
+    skill: Pick<Skill, "description" | "instructions" | "name">,
+  ): Promise<Skill>
+  skillUpdate(skill: Skill): Promise<Skill>
+  /**
+   * Deletes a user skill and removes it from every workspace's skill
+   * selection. Chat histories are not changed.
+   */
+  skillDelete(id: Skill["id"]): Promise<void>
+
   /**
    * Deletes every workspace with its chats, message runs and generated files,
-   * then creates a new empty workspace and returns it. Prompts and settings
-   * are kept; providers (with their API keys) and MCP servers too, unless
-   * `includeConfig` is set.
+   * then creates a new empty workspace and returns it. Prompts, skills and
+   * settings are kept; providers (with their API keys) and MCP servers too,
+   * unless `includeConfig` is set.
    */
   dataDeleteAll(options?: { includeConfig?: boolean }): Promise<Workspace>
 }
