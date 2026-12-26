@@ -1,3 +1,9 @@
+# [2.7.0](https://github.com/sdv43/pilot43/compare/v2.6.0...v2.7.0) (2026-12-26)
+
+### Features
+
+- add skills management to workspace settings ([9470b88](https://github.com/sdv43/pilot43/commit/9470b888698e4ace70adbc0b80395a9d39b62d5e))
+
 # [2.6.0](https://github.com/sdv43/pilot43/compare/v2.5.0...v2.6.0) (2026-12-25)
 
 ### Features
