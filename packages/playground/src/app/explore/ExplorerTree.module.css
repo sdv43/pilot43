@@ -1,0 +1,134 @@
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--space-4) var(--space-8) var(--space-16);
+}
+
+.row {
+  cursor: pointer;
+  user-select: none;
+
+  overflow: hidden;
+  display: flex;
+  flex-shrink: 0;
+  gap: 5px;
+  align-items: center;
+
+  min-height: 30px;
+  padding-top: 4px;
+  padding-right: var(--space-8);
+  padding-bottom: 4px;
+  border-radius: var(--radius-sm);
+
+  font: var(--font-caption-medium);
+  color: var(--text-secondary);
+}
+
+.row:hover {
+  color: var(--text-primary);
+  background: var(--bg-muted);
+}
+
+.row[data-active="true"] {
+  color: var(--accent-text);
+  background: var(--accent-subtle);
+}
+
+.row[data-match="true"] {
+  color: var(--text-primary);
+}
+
+.row[data-active="true"][data-match="true"] {
+  color: var(--accent-text);
+}
+
+.chevron {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+
+  width: 16px;
+  height: 16px;
+
+  color: var(--text-tertiary);
+}
+
+.chevron:hover {
+  color: var(--text-primary);
+}
+
+.chevronSpacer {
+  flex-shrink: 0;
+  width: 16px;
+}
+
+.folderLabel {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rootDot {
+  flex-shrink: 0;
+
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--accent-default);
+  border-radius: var(--radius-full);
+
+  background: transparent;
+}
+
+.dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+}
+
+.dot[data-tone="blue"] {
+  background: var(--info-default);
+}
+
+.dot[data-tone="amber"] {
+  background: var(--warning-default);
+}
+
+.dot[data-tone="green"] {
+  background: var(--success-default);
+}
+
+.dot[data-tone="danger"] {
+  background: var(--danger-default);
+}
+
+.dot[data-tone="accent"] {
+  background: var(--accent-default);
+}
+
+.dot[data-tone="neutral"] {
+  background: var(--border-strong);
+}
+
+.rowTitle {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  margin-left: auto;
+  padding-left: 4px;
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}
+
+.empty {
+  padding: var(--space-16);
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}

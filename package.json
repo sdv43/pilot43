@@ -12,6 +12,7 @@
   },
   "scripts": {
     "dev": "npm run dev -w @pilot43/chrome-ext",
+    "dev:playground": "npm run dev -w @pilot43/playground",
     "build": "tsc -b && npm run build -w @pilot43/chrome-ext",
     "e2e": "npm run build && npm run e2e -w @pilot43/chrome-ext",
     "e2e:ui": "npm run e2e:ui -w @pilot43/chrome-ext",

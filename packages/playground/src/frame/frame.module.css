@@ -1,0 +1,28 @@
+html,
+body,
+#root {
+  height: 100%;
+}
+
+.prototypeFill {
+  min-height: 100dvh;
+  background-color: var(--bg-canvas);
+}
+
+.setupError {
+  position: fixed;
+  z-index: 9999;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+
+  padding: 8px 10px;
+  border: 1px solid var(--danger-default);
+  border-radius: var(--radius-sm);
+
+  font: var(--font-caption);
+  color: var(--danger-text);
+
+  background: var(--danger-subtle);
+  box-shadow: var(--shadow-xs);
+}

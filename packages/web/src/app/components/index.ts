@@ -1,4 +1,5 @@
 export * from "./ActionMenu"
+export * from "./ApiClientProvider"
 export * from "./AttachmentBadge"
 export * from "./Badge"
 export * from "./Button"

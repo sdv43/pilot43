@@ -1,0 +1,28 @@
+.viewport {
+  position: relative;
+
+  width: 100%;
+
+  background-color: var(--bg-subtle);
+  background-image: radial-gradient(var(--border-default) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+.viewport[data-overflow="auto"] {
+  overflow: auto;
+}
+
+.viewport[data-overflow="hidden"] {
+  overflow: hidden;
+}
+
+.sizer {
+  margin: 0 auto;
+}
+
+.frame {
+  transform-origin: top left;
+  display: block;
+  border: 0;
+  background-color: var(--bg-canvas);
+}

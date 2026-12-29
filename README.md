@@ -34,6 +34,7 @@ Pilot43 is an npm workspaces monorepo:
 | [`agent-browser`](packages/agent-browser) | Browser storage and tools for the agent                                  |
 | [`web`](packages/web)                     | React UI                                                                 |
 | [`chrome-ext`](packages/chrome-ext)       | Chrome extension that runs the agent and the UI                          |
+| [`playground`](packages/playground)       | Live dashboard of screens, states, UI Kit and feature prototypes         |
 
 Requires Node.js 24.
 
@@ -43,6 +44,7 @@ npm run build      # type-check and build the extension into packages/chrome-ext
 npm run test:run   # unit tests
 npm run e2e        # build and run the Playwright tests (first run: npm run e2e:install)
 npm run lint:js && npm run lint:css
+npm run dev:playground  # screen/state dashboard & feature prototypes on http://localhost:5174
 ```
 
 Load `packages/chrome-ext/dist` as an unpacked extension in `chrome://extensions` to try a build.

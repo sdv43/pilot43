@@ -3,7 +3,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./components": "./src/app/components/index.ts",
+    "./context-report": "./src/context-report/ContextReportRoot.tsx",
+    "./router": "./src/app/router.tsx",
+    "./store": "./src/app/store.ts",
+    "./styles.css": "./src/index.css",
+    "./testing/context-report-fixtures": "./src/testing/context-report-fixtures.ts",
+    "./testing/seed": "./src/testing/seed.ts",
+    "./theme": "./src/shared/theme.ts"
   },
   "dependencies": {
     "@pilot43/protocol": "*",

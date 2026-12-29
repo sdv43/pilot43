@@ -1,0 +1,234 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+
+  width: 244px;
+  height: 100dvh;
+  border-right: 1px solid var(--border-default);
+
+  background: var(--bg-subtle);
+}
+
+.brand {
+  display: flex;
+  gap: var(--space-10);
+  align-items: center;
+
+  padding: var(--space-16) var(--space-16) var(--space-12);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+
+  font: var(--font-caption-medium);
+  color: var(--text-on-accent);
+
+  background: var(--accent-default);
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.brandName {
+  font: var(--font-heading);
+}
+
+.brandSub {
+  overflow: hidden;
+
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-12) var(--space-10) var(--space-8);
+}
+
+.navItem {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+
+  font: var(--font-body-medium);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.navItem:hover,
+.protoItem:hover {
+  color: var(--text-primary);
+  background: var(--bg-muted);
+}
+
+.navItem.active,
+.protoItem.active {
+  color: var(--accent-text);
+  background: var(--accent-subtle);
+}
+
+.navLabel {
+  flex: 1;
+}
+
+.count {
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}
+
+.section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+
+  min-height: 0;
+  padding: var(--space-8) var(--space-10);
+  border-top: 1px solid var(--border-default);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-6) var(--space-10);
+}
+
+.sectionTitle {
+  font: var(--font-overline);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-overline);
+}
+
+.protoList {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.protoItem {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+
+  font: var(--font-caption-medium);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.protoLabel {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.protoBadge {
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+
+  font-size: 11px;
+  color: var(--text-tertiary);
+
+  background: var(--bg-muted);
+}
+
+.protoItem.active .protoBadge {
+  color: var(--accent-text);
+  background: var(--bg-canvas);
+}
+
+.hint {
+  margin: var(--space-4) var(--space-10);
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}
+
+.promptBtn {
+  cursor: pointer;
+
+  display: flex;
+  gap: var(--space-6);
+  align-items: center;
+  justify-content: center;
+
+  margin-top: var(--space-10);
+  padding: 7px 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+
+  font: var(--font-caption-medium);
+  color: var(--accent-text);
+
+  background: transparent;
+}
+
+.promptBtn:hover {
+  border-color: var(--accent-default);
+  background: var(--accent-subtle);
+}
+
+.themeBar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+
+  padding: var(--space-10) var(--space-16) var(--space-4);
+  border-top: 1px solid var(--border-default);
+}
+
+.themeLabel {
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}
+
+.themeSwitch {
+  align-self: flex-start;
+}
+
+.rules {
+  padding: var(--space-10) var(--space-16);
+  border-top: 1px solid var(--border-default);
+}
+
+.rulesSummary {
+  cursor: pointer;
+  font: var(--font-caption-medium);
+  color: var(--text-secondary);
+}
+
+.rulesList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+
+  margin: var(--space-8) 0 0;
+  padding-left: var(--space-16);
+
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--text-secondary);
+}

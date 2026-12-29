@@ -218,4 +218,45 @@ export default defineConfig([
       ],
     },
   },
+  {
+    /* Сиды и фикстуры — декларативные заглушки API для тестов и playground. */
+    files: ["packages/web/src/testing/**/*.ts"],
+    rules: {
+      "@typescript-eslint/require-await": "off",
+    },
+  },
+  {
+    files: ["packages/playground/src/**/*.{ts,tsx}"],
+    rules: {
+      /* Превью внутри iframe — локальный доверенный код playground: для HMR,
+         setup-шагов и статуса готовности нужны allow-same-origin и allow-scripts. */
+      "@eslint-react/dom-no-unsafe-iframe-sandbox": "off",
+      "no-restricted-globals": ["error", "chrome"],
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@pilot43/agent",
+                "@pilot43/agent-browser",
+                "@pilot43/chrome-ext",
+              ],
+              message:
+                "playground may depend only on @pilot43/web and @pilot43/protocol.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: [
+      "packages/playground/src/shared/scenarios/**/*.ts",
+      "packages/playground/src/prototypes/**/*.ts",
+    ],
+    rules: {
+      "@typescript-eslint/require-await": "off",
+    },
+  },
 ])

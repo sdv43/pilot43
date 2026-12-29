@@ -6,6 +6,7 @@
     { "path": "./packages/agent" },
     { "path": "./packages/agent-browser" },
     { "path": "./packages/web" },
-    { "path": "./packages/chrome-ext" }
+    { "path": "./packages/chrome-ext" },
+    { "path": "./packages/playground" }
   ]
 }

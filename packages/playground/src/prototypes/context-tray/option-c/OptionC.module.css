@@ -1,0 +1,253 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+
+  min-height: 100dvh;
+
+  color: var(--text-primary);
+
+  background: var(--bg-canvas);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.headerTitle {
+  font: var(--font-heading);
+}
+
+.messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-12);
+
+  padding: var(--space-16);
+}
+
+.userBubble {
+  align-self: flex-end;
+
+  max-width: 88%;
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-lg);
+
+  font: var(--font-body);
+
+  background: var(--bg-muted);
+}
+
+.assistantBubble {
+  font: var(--font-body);
+}
+
+.p {
+  margin: 0 0 var(--space-8);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12);
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+
+  padding: var(--space-10);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-input);
+}
+
+.placeholderInput {
+  font: var(--font-body);
+  color: var(--text-tertiary);
+}
+
+.composerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pillGroup {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.contextPill {
+  cursor: pointer;
+
+  display: inline-flex;
+  gap: var(--space-6);
+  align-items: center;
+
+  padding: 4px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+
+  font: var(--font-caption-medium);
+  color: var(--text-primary);
+
+  background: var(--bg-subtle);
+}
+
+.contextPill:hover {
+  border-color: var(--accent-default);
+  color: var(--accent-text);
+}
+
+.pillDivider,
+.pillTokens {
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.footerWarning {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+.warningHint {
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sourceList {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  max-height: 190px;
+}
+
+.sourceRow {
+  display: flex;
+  gap: var(--space-6);
+  align-items: center;
+
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+
+  background: transparent;
+}
+
+.sourceRow[data-active="true"] {
+  background: var(--accent-subtle);
+}
+
+.sourceMain {
+  cursor: pointer;
+
+  overflow: hidden;
+  display: flex;
+  flex: 1;
+  gap: var(--space-6);
+  align-items: center;
+
+  padding: 0;
+  border: 0;
+
+  font: var(--font-caption-medium);
+  color: var(--text-primary);
+  text-align: left;
+
+  background: transparent;
+}
+
+.sourceTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourceTokens {
+  flex-shrink: 0;
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}
+
+.removeBtn {
+  cursor: pointer;
+
+  display: inline-flex;
+
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-sm);
+
+  color: var(--text-tertiary);
+
+  background: transparent;
+}
+
+.removeBtn:hover {
+  color: var(--danger-text);
+}
+
+.previewBox {
+  padding: var(--space-10);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+.previewHeader {
+  display: flex;
+  gap: var(--space-8);
+  justify-content: space-between;
+
+  margin-bottom: var(--space-6);
+
+  font: var(--font-caption-medium);
+}
+
+.previewText {
+  overflow: auto;
+
+  max-height: 92px;
+  margin: 0;
+
+  font: var(--font-code);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+.emptyText {
+  margin: 0;
+  font: var(--font-caption);
+  color: var(--text-tertiary);
+}
+
+.dialogFooter {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}

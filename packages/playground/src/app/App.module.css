@@ -1,0 +1,13 @@
+.shell {
+  overflow: hidden;
+  display: flex;
+  height: 100dvh;
+  background: var(--bg-canvas);
+}
+
+.outlet {
+  overflow: auto;
+  flex: 1;
+  min-width: 0;
+  height: 100dvh;
+}
