@@ -8,7 +8,11 @@ import { useEffect, useState } from "react"
 
 import { buildMessagePayload } from "../app/components/Footer/components/BottomBar/utils"
 import { useFooterStore } from "../app/components/Footer/store"
-import { isContextReportChannelMessage } from "./context-report"
+import {
+  isContextReportChannelMessage,
+  matchesContextReportSnapshot,
+  shouldReplyToContextReportHello,
+} from "./context-report"
 
 const heartbeatIntervalMs = 10_000
 const activeWindowMs = 20_000
@@ -16,16 +20,19 @@ const publishThrottleMs = 300
 
 /**
  * Side panel side of the draft bridge: answers context report tabs' `hello`
- * requests with the current composer payload and keeps broadcasting updates
- * while at least one report tab is listening. Draft stays in memory and is
- * never written to URLs or persistent storage.
+ * requests addressed to `panelId` and keeps broadcasting updates while at
+ * least one report tab is listening. Draft stays in memory and is never
+ * written to URLs or persistent storage.
  */
 export function useContextReportDraftPublisher(options: {
   chatId: null | string
   model: ContextReportModelRef | null
+  panelId: string
   workspaceId?: string
 }) {
   const chatId = options.chatId
+  const panelId = options.panelId
+  const workspaceId = options.workspaceId
   const modelName = options.model?.name
   const modelProviderId = options.model?.providerId
   const modelContextWindow = options.model?.contextWindow
@@ -58,8 +65,10 @@ export function useContextReportDraftPublisher(options: {
         type: "snapshot",
         chatId,
         draft: buildMessagePayload(editorValue, attachments),
+        panelId,
         ...(model ? { model } : {}),
         toolsState,
+        ...(workspaceId ? { workspaceId } : {}),
       })
     }
 
@@ -67,7 +76,13 @@ export function useContextReportDraftPublisher(options: {
       if (!isContextReportChannelMessage(event.data)) {
         return
       }
-      if (event.data.type !== "hello" || event.data.chatId !== chatId) {
+      if (
+        event.data.type !== "hello" ||
+        !shouldReplyToContextReportHello(
+          { panelId, ...(workspaceId ? { workspaceId } : {}) },
+          event.data,
+        )
+      ) {
         return
       }
 
@@ -95,21 +110,37 @@ export function useContextReportDraftPublisher(options: {
       unsubscribe()
       if (throttleTimer !== undefined) {
         clearTimeout(throttleTimer)
+        throttleTimer = undefined
       }
+      postSnapshot()
       channel.close()
     }
-  }, [chatId, modelContextWindow, modelName, modelProviderId])
+  }, [
+    chatId,
+    modelContextWindow,
+    modelName,
+    modelProviderId,
+    panelId,
+    workspaceId,
+  ])
 }
 
 /**
- * Context report side of the draft bridge: requests snapshots of `chatId`
- * from an open side panel and returns the latest one (`null` until received).
+ * Context report side of the draft bridge: subscribes to snapshots from the
+ * composer identified by `panelId` (even across `chatId` changes) and returns
+ * the latest snapshot (`null` until received).
  */
-export function useContextReportDraftSubscriber(chatId: null | string) {
-  const [received, setReceived] = useState<null | {
-    chatId: null | string
-    snapshot: ContextReportDraftSnapshot
-  }>(null)
+export function useContextReportDraftSubscriber(target: {
+  chatId?: null | string
+  panelId?: string
+  workspaceId?: string
+}) {
+  const chatId = target.chatId
+  const panelId = target.panelId
+  const workspaceId = target.workspaceId
+  const [snapshot, setSnapshot] = useState<ContextReportDraftSnapshot | null>(
+    null,
+  )
 
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") {
@@ -120,44 +151,53 @@ export function useContextReportDraftSubscriber(chatId: null | string) {
     const requestId = crypto.randomUUID()
 
     const sendHello = () => {
-      channel.postMessage({ chatId, requestId, type: "hello" })
+      channel.postMessage({
+        chatId: chatId ?? null,
+        panelId: panelId ?? "",
+        requestId,
+        type: "hello",
+        ...(workspaceId ? { workspaceId } : {}),
+      })
     }
 
     channel.onmessage = (event: MessageEvent<unknown>) => {
       if (!isContextReportChannelMessage(event.data)) {
         return
       }
-      if (event.data.type !== "snapshot" || event.data.chatId !== chatId) {
+      if (
+        event.data.type !== "snapshot" ||
+        !matchesContextReportSnapshot(
+          {
+            chatId,
+            ...(panelId ? { panelId } : {}),
+            ...(workspaceId ? { workspaceId } : {}),
+          },
+          event.data,
+        )
+      ) {
         return
       }
 
-      const { draft, model, toolsState } = event.data
-      setReceived({
-        chatId,
-        snapshot: {
-          chatId,
-          draft,
-          ...(model ? { model } : {}),
-          toolsState,
-        },
+      const { chatId: snapshotChatId, draft, model, toolsState } = event.data
+      setSnapshot({
+        chatId: snapshotChatId,
+        draft,
+        ...(model ? { model } : {}),
+        toolsState,
       })
     }
 
     sendHello()
 
-    const retryTimer = setTimeout(() => {
-      channel.postMessage({ chatId, requestId, type: "hello" })
-    }, 300)
-    const interval = setInterval(() => {
-      channel.postMessage({ chatId, requestId, type: "hello" })
-    }, heartbeatIntervalMs)
+    const retryTimer = setTimeout(sendHello, 300)
+    const interval = setInterval(sendHello, heartbeatIntervalMs)
 
     return () => {
       clearTimeout(retryTimer)
       clearInterval(interval)
       channel.close()
     }
-  }, [chatId])
+  }, [chatId, panelId, workspaceId])
 
-  return received && received.chatId === chatId ? received.snapshot : null
+  return snapshot
 }

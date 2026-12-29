@@ -39,6 +39,7 @@ export async function requestReply(
   { conversation, modelSettings, prepared, provider }: RequestReplyOptions,
 ): Promise<AssistantReply> {
   let contextOverflows = 0
+  let everReplied = false
   let failedAttempts = 0
 
   while (true) {
@@ -53,6 +54,8 @@ export async function requestReply(
       if (run.signal.aborted) {
         throw error
       }
+
+      everReplied = everReplied || hasReplied(run.messageRun)
 
       // The context window may be unknown or wrong, so the request can be too
       // long even though the history is compacted ahead of it.
@@ -69,7 +72,7 @@ export async function requestReply(
       }
 
       failedAttempts += 1
-      await pauseBeforeRetry(run, provider, error, failedAttempts)
+      await pauseBeforeRetry(run, provider, error, failedAttempts, everReplied)
     }
   }
 }
@@ -85,15 +88,17 @@ async function pauseBeforeRetry(
   provider: ModelProvider,
   error: unknown,
   attempt: number,
+  everReplied: boolean,
 ) {
   const failure = getRetryableProviderError(error)
   const isAutomatic = attempt <= maxProviderRetries
 
   if (
     !failure ||
-    // Without any reply so far the address is likely wrong or the server not
-    // running, which the user should see right away.
-    (failure.kind === "connection" && !hasReplied(run.messageRun)) ||
+    // Without any reply in the run (partial replies of failed attempts are
+    // removed) the address is likely wrong or the server not running, which
+    // the user should see right away.
+    (failure.kind === "connection" && !everReplied) ||
     // The error itself says more than another pause.
     (!isAutomatic &&
       (failure.kind === "connection" || failure.kind === "server_error"))

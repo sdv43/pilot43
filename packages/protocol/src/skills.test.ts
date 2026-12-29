@@ -14,6 +14,7 @@ import {
   skillDescriptionMaxLength,
   skillImportBodyErrorReason,
   skillImportFrontmatterErrorReason,
+  skillImportYamlErrorReason,
   skillNamePattern,
   toggleSkillInSelection,
 } from "./skills"
@@ -233,14 +234,83 @@ describe("parseSkillMarkdown", () => {
   it("rejects files without front matter, name or description", () => {
     for (const content of [
       "# Just markdown",
+      "---\n---\nBody",
       "---\nname: ok\n---\nBody",
       "---\nname: ok\ndescription: ''\n---\nBody",
       "---\nname: ok\ndescription: desc\nBody without closing fence",
-      "---\nname: [broken\ndescription: 'unclosed\n---\nBody",
+      "---\nname: 123\ndescription: desc\n---\nBody",
     ]) {
       expect(parseSkillMarkdown(content)).toEqual({
         ok: false,
         reason: skillImportFrontmatterErrorReason,
+      })
+    }
+  })
+
+  it("folds plain and quoted multiline descriptions", () => {
+    for (const line of [
+      "description: First line\n  second line",
+      'description: "First line\n  second line"',
+    ]) {
+      expect(
+        parseSkillMarkdown(`---\nname: my-skill\n${line}\n---\nBody`),
+      ).toEqual({
+        ok: true,
+        value: {
+          description: "First line second line",
+          instructions: "Body",
+          name: "my-skill",
+        },
+      })
+    }
+  })
+
+  it("handles block scalars including explicit indentation indicators", () => {
+    const cases: [string, string][] = [
+      [
+        "description: |\n  First line\n  second line",
+        "First line\nsecond line",
+      ],
+      ["description: >\n  First line\n  second line", "First line second line"],
+      [
+        "description: >-\n  First line\n  second line",
+        "First line second line",
+      ],
+      [
+        "description: |2\n  First line\n  second line",
+        "First line\nsecond line",
+      ],
+    ]
+
+    for (const [block, expected] of cases) {
+      expect(
+        parseSkillMarkdown(`---\nname: my-skill\n${block}\n---\nBody`),
+      ).toMatchObject({ ok: true, value: { description: expected } })
+    }
+  })
+
+  it("accepts unindented lists and nested mappings under unknown keys", () => {
+    const result = parseSkillMarkdown(
+      "---\nname: my-skill\ndescription: Desc\ntags:\n- a\n- b\nmetadata:\n  nested:\n    key: value\n  flags:\n    - true\n---\nBody",
+    )
+
+    expect(result).toEqual({
+      ok: true,
+      value: { description: "Desc", instructions: "Body", name: "my-skill" },
+    })
+  })
+
+  it("rejects invalid YAML or non-mapping front matter with the YAML reason", () => {
+    for (const content of [
+      "---\nname: [broken\ndescription: 'unclosed\n---\nBody",
+      '---\nname: "unclosed\ndescription: x\n---\nBody',
+      "---\nname: a\n b: c\ndescription: d\n---\nBody",
+      "---\n- item1\n- item2\n---\nBody",
+      "---\njust a scalar\n---\nBody",
+    ]) {
+      expect(parseSkillMarkdown(content)).toEqual({
+        ok: false,
+        reason: skillImportYamlErrorReason,
       })
     }
   })

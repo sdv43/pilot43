@@ -61,6 +61,11 @@ const EMPTY_REPORT_QUERY: ContextReportQuery = {
 export function TokenEstimation({ className }: { className?: string }) {
   const currentChatId = useCurrentChatId()
   const currentWorkspaceId = useCurrentWorkspaceId()
+  const [panelId] = useState(() =>
+    typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `panel-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  )
   const { data } = useChatTokenEstimateGet(currentChatId)
   const editorValue = useFooterStore((state) => state.editorValue)
   const attachments = useFooterStore((state) => state.attachments)
@@ -96,6 +101,7 @@ export function TokenEstimation({ className }: { className?: string }) {
   useContextReportDraftPublisher({
     chatId: currentChatId,
     model: modelRef,
+    panelId,
     ...(currentWorkspaceId ? { workspaceId: currentWorkspaceId } : {}),
   })
 
@@ -150,6 +156,7 @@ export function TokenEstimation({ className }: { className?: string }) {
       chatId: currentChatId,
       model: modelRef,
       navId,
+      panelId,
       ...(currentWorkspaceId ? { workspaceId: currentWorkspaceId } : {}),
     })
     window.open(url, "_blank", "noopener")

@@ -1,3 +1,5 @@
+import { parse } from "yaml"
+
 import type { Skill, Workspace, WorkspaceSkillSelection } from "./entities"
 
 /** Maximum length of {@link Skill.description}. */
@@ -209,11 +211,14 @@ export const skillImportFrontmatterErrorReason =
 export const skillImportBodyErrorReason =
   "Add instructions to the body of the file below the front matter, then import again."
 
+export const skillImportYamlErrorReason =
+  "The front matter at the top of the file has invalid YAML. Fix it or check the file format, then import again."
+
 /**
- * Parses a `SKILL.md` file: YAML-like front matter between `---` fences with
+ * Parses a `SKILL.md` file: YAML front matter between `---` fences with
  * string `name` and `description` fields, followed by a Markdown body with the
- * instructions. Unknown front matter keys are ignored. Pure string parsing so
- * it works both in the side panel and in platform-neutral packages.
+ * instructions. Unknown front matter keys are ignored. Uses the pure-JS `yaml`
+ * package so it works in both the side panel and platform-neutral packages.
  */
 export function parseSkillMarkdown(markdown: string): ParseSkillMarkdownResult {
   const normalized = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")
@@ -240,15 +245,25 @@ export function parseSkillMarkdown(markdown: string): ParseSkillMarkdownResult {
     return { ok: false, reason: skillImportFrontmatterErrorReason }
   }
 
-  const fields = parseFrontmatterFields(
-    lines.slice(firstIndex + 1, closingIndex),
-  )
-  if (!fields) {
+  let parsed: unknown
+  try {
+    parsed = parse(lines.slice(firstIndex + 1, closingIndex).join("\n"))
+  } catch {
+    return { ok: false, reason: skillImportYamlErrorReason }
+  }
+
+  if (parsed === null) {
     return { ok: false, reason: skillImportFrontmatterErrorReason }
   }
 
-  const name = fields.get("name")?.trim() ?? ""
-  const description = fields.get("description")?.trim() ?? ""
+  if (typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, reason: skillImportYamlErrorReason }
+  }
+
+  const fields = parsed as Record<string, unknown>
+  const name = typeof fields.name === "string" ? fields.name.trim() : ""
+  const description =
+    typeof fields.description === "string" ? fields.description.trim() : ""
   if (!name || !description) {
     return { ok: false, reason: skillImportFrontmatterErrorReason }
   }
@@ -265,122 +280,4 @@ export function parseSkillMarkdown(markdown: string): ParseSkillMarkdownResult {
     ok: true,
     value: { description, instructions: body, name },
   }
-}
-
-const frontmatterKeyPattern = /^([A-Za-z0-9_-]+):(?:[ \t]*(.*))?$/
-const blockScalarPattern = /^([|>])([+-])?$/
-
-/**
- * Minimal front matter reader for string values: plain scalars, single/double
- * quoted strings and block scalars (`|`, `|-`, `>`, `>-`). Indented nested maps
- * or lists under a key are ignored rather than misparsed as top-level fields.
- * Returns `undefined` when a line is not valid front matter syntax.
- */
-function parseFrontmatterFields(
-  lines: string[],
-): Map<string, string> | undefined {
-  const fields = new Map<string, string>()
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index]
-    if (line.trim() === "" || line.trimStart().startsWith("#")) {
-      continue
-    }
-
-    // Indented lines outside a block scalar belong to a nested YAML structure
-    // (e.g. `metadata:`); skip the indented block.
-    if (line.startsWith(" ") || line.startsWith("\t")) {
-      continue
-    }
-
-    const match = frontmatterKeyPattern.exec(line)
-    if (!match) {
-      return undefined
-    }
-
-    const [, key, rawValue = ""] = match
-    const trimmed = rawValue.trim()
-    const blockMatch = blockScalarPattern.exec(trimmed)
-
-    if (blockMatch) {
-      const blockLines: string[] = []
-      while (index + 1 < lines.length) {
-        const next = lines[index + 1]
-        if (
-          next.trim() !== "" &&
-          !next.startsWith(" ") &&
-          !next.startsWith("\t")
-        ) {
-          break
-        }
-        blockLines.push(next)
-        index += 1
-      }
-
-      fields.set(key, foldBlockScalar(blockLines, blockMatch[1] === ">"))
-      continue
-    }
-
-    const scalar = parseScalarValue(trimmed)
-    if (scalar === undefined) {
-      return undefined
-    }
-    fields.set(key, scalar)
-  }
-
-  return fields
-}
-
-function foldBlockScalar(lines: string[], folded: boolean): string {
-  const nonEmptyIndents = lines
-    .filter((line) => line.trim() !== "")
-    .map((line) => line.length - line.trimStart().length)
-  const indent = nonEmptyIndents.length ? Math.min(...nonEmptyIndents) : 0
-  const dedented = lines.map((line) =>
-    line.trim() === "" ? "" : line.slice(indent),
-  )
-
-  if (!folded) {
-    return dedented.join("\n").trim()
-  }
-
-  let result = ""
-  for (let index = 0; index < dedented.length; index += 1) {
-    const line = dedented[index]
-    if (line === "") {
-      result += "\n"
-    } else {
-      if (result !== "" && !result.endsWith("\n")) {
-        result += " "
-      }
-      result += line
-    }
-  }
-
-  return result.trim()
-}
-
-function parseScalarValue(raw: string): string | undefined {
-  if (raw.startsWith('"')) {
-    if (!raw.endsWith('"') || raw.length < 2) {
-      return undefined
-    }
-    return raw
-      .slice(1, -1)
-      .replace(/\\"/g, '"')
-      .replace(/\\\\/g, "\\")
-      .replace(/\\n/g, "\n")
-  }
-
-  if (raw.startsWith("'")) {
-    if (!raw.endsWith("'") || raw.length < 2) {
-      return undefined
-    }
-    return raw.slice(1, -1).replace(/''/g, "'")
-  }
-
-  const commentIndex = raw.search(/\s+#/)
-  const value = commentIndex === -1 ? raw : raw.slice(0, commentIndex)
-
-  return value.trim()
 }

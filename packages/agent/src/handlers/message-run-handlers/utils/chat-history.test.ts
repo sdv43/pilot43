@@ -693,6 +693,27 @@ describe("toConversationMessages", () => {
     ])
   })
 
+  it("sends interrupted result for failed questions stopped before an answer", () => {
+    const assistant = makeAssistantMessage({
+      content: "",
+      tools: [
+        {
+          args: { question: "Continue?" },
+          name: "ask_followup_question",
+          result: { awaitingInput: true, ok: true, question: "Continue?" },
+          status: "failed",
+        },
+      ],
+    })
+
+    const messages = toConversationMessages(assistant)
+
+    expect(messages[1]).toMatchObject({
+      content: JSON.stringify(interruptedToolResult),
+      role: "tool",
+    })
+  })
+
   it("sends tool images as a user message after the tool messages", () => {
     const assistant = makeAssistantMessage({
       content: "",

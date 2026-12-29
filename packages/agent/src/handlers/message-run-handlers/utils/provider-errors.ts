@@ -19,6 +19,7 @@ interface ProviderErrorFields {
   message?: unknown
   name?: unknown
   status?: unknown
+  status_code?: unknown
   statusCode?: unknown
   type?: unknown
 }
@@ -27,8 +28,15 @@ interface ProviderErrorFields {
  * HTTP status of a provider error. SDKs expose it under different names, and
  * errors sent mid-stream may only carry it as their code.
  */
-function getErrorStatus({ code, status, statusCode }: ProviderErrorFields) {
-  return [status, statusCode, code].find((value) => typeof value === "number")
+function getErrorStatus({
+  code,
+  status,
+  statusCode,
+  status_code,
+}: ProviderErrorFields) {
+  return [status, statusCode, status_code, code].find(
+    (value) => typeof value === "number",
+  )
 }
 
 /** Whether the provider rejected the request because of a rate limit (429). */
@@ -49,6 +57,9 @@ export function isRateLimitError(error: unknown): boolean {
 /** Failures of `fetch` and the SDKs when no (full) response was received. */
 const connectionErrorPattern =
   /^connection error|unable to make request|failed to fetch|fetch failed|network ?error|connection (was )?(aborted|closed|lost|reset)|request timed out/i
+
+/** Ollama's error when its stream ends before a done or success response. */
+const ollamaEofMessage = "Did not receive done or success response in stream."
 
 /**
  * Failures worth sending the request again for, with the provider's
@@ -87,7 +98,8 @@ export function getRetryableProviderError(
 
   if (
     error instanceof UnfinishedReplyError ||
-    (status === undefined && connectionErrorPattern.test(text))
+    (status === undefined &&
+      (text.includes(ollamaEofMessage) || connectionErrorPattern.test(text)))
   ) {
     return { kind: "connection" }
   }

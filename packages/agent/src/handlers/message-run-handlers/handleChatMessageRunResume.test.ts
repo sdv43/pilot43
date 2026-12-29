@@ -159,4 +159,42 @@ describe("prepareRunForResume", () => {
       { result: { ok: true }, status: "completed" },
     ])
   })
+
+  it("replaces stale awaitingInput results on failed question calls", () => {
+    const run = {
+      assistantMessages: [
+        makeAssistant("a1", {
+          tools: [
+            {
+              args: {},
+              id: "call-1",
+              name: "ask_followup_question",
+              result: { awaitingInput: true, ok: true, question: "Q?" },
+              status: "failed",
+            },
+            {
+              args: {},
+              id: "call-2",
+              name: "fetch",
+              result: { error: "Boom", ok: false },
+              status: "failed",
+            },
+          ],
+        }),
+      ],
+    } as MessageRun
+
+    prepareRunForResume(run)
+
+    const [assistant] = run.assistantMessages as MessageAssistant[]
+    expect(assistant.tools[0]).toMatchObject({
+      result: interruptedToolResult,
+      status: "failed",
+    })
+    expect(assistant.tools[0].result).not.toHaveProperty("awaitingInput")
+    expect(assistant.tools[1]).toMatchObject({
+      result: { error: "Boom", ok: false },
+      status: "failed",
+    })
+  })
 })

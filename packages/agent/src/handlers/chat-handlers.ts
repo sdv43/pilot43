@@ -9,6 +9,7 @@ import type {
 
 import type { AgentContext } from "../context"
 
+import { resolveSystemAndTools } from "./context-report-tool-cache"
 import { abortMessageRunAndWait } from "./message-run-handlers/utils/abort-registry"
 import {
   estimateRunTokens,
@@ -83,9 +84,34 @@ export async function handleChatTokenEstimateGet(
     ctx.store.getMessageRunsByChat(chatId),
   ])
 
-  return estimateChatTokens(
-    messageRuns,
-    getValidHistorySummary(chat, messageRuns),
+  const summary = getValidHistorySummary(chat, messageRuns)
+  const systemAndToolsTokens =
+    chat && summary && !hasMeasuredPromptAfterSummary(messageRuns, summary)
+      ? (
+          await resolveSystemAndTools(
+            ctx,
+            chat,
+            chat.workspaceId
+              ? await ctx.store.getWorkspaceById(chat.workspaceId)
+              : undefined,
+          )
+        ).systemAndToolsTokens
+      : 0
+
+  return estimateChatTokens(messageRuns, summary, systemAndToolsTokens)
+}
+
+function hasMeasuredPromptAfterSummary(
+  messageRuns: MessageRun[],
+  summary: ChatHistorySummary,
+): boolean {
+  return messageRuns.some((run) =>
+    run.assistantMessages.some(
+      (message) =>
+        message.role === "assistant" &&
+        message.promptTokens !== undefined &&
+        message.createdAt > summary.createdAt,
+    ),
   )
 }
 
@@ -96,11 +122,13 @@ export async function handleChatTokenEstimateGet(
  *
  * Requests measured before the history `summary` was written no longer
  * match what is sent: until the next one, the summary and the runs after it
- * are estimated from their text.
+ * are estimated from their text, plus `systemAndToolsTokens` (system prompt
+ * and tool schemas, which the measured prompt tokens already include).
  */
 export function estimateChatTokens(
   messageRuns: MessageRun[],
   summary?: ChatHistorySummary,
+  systemAndToolsTokens = 0,
 ): null | number {
   const messages = messageRuns.flatMap((run) => run.assistantMessages)
   const lastMeasuredIndex = messages.findLastIndex(
@@ -119,7 +147,7 @@ export function estimateChatTokens(
       .slice(throughIndex + 1)
       .reduce(
         (total, run) => total + estimateRunTokens(run),
-        summary.tokenCount,
+        summary.tokenCount + systemAndToolsTokens,
       )
   }
 

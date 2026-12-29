@@ -71,9 +71,10 @@ export async function handleChatMessageRunResume(
 
 /**
  * Leaves the run's history in a state the model can continue from: calls
- * that never finished get {@link interruptedToolResult}, and a last reply
- * without tool calls (cut off mid-stream, since a finished one completes the
- * run) is dropped so it is generated again.
+ * that never finished or stopped while awaiting user input get
+ * {@link interruptedToolResult}, and a last reply without tool calls (cut
+ * off mid-stream, since a finished one completes the run) is dropped so it
+ * is generated again.
  */
 export function prepareRunForResume(messageRun: MessageRun) {
   const last = messageRun.assistantMessages.at(-1)
@@ -91,7 +92,12 @@ export function prepareRunForResume(messageRun: MessageRun) {
       if (
         tool.result === null ||
         tool.status === "running" ||
-        tool.status === "awaiting_approval"
+        tool.status === "awaiting_approval" ||
+        (tool.status === "failed" &&
+          typeof tool.result === "object" &&
+          tool.result !== null &&
+          "awaitingInput" in tool.result &&
+          tool.result.awaitingInput === true)
       ) {
         tool.result = interruptedToolResult
         tool.status = "failed"

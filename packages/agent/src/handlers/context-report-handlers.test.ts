@@ -5,17 +5,22 @@ import type {
   Workspace,
 } from "@pilot43/protocol"
 
-import { builtinSkills, getToolResultImages } from "@pilot43/protocol"
-import { describe, expect, it, vi } from "vitest"
+import {
+  builtinSkills,
+  getToolResultImages,
+  serializeUserMessageContent,
+} from "@pilot43/protocol"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Tool } from "../tools/types"
 
 import { createTestContext } from "../test-utils"
-import { estimateChatTokens } from "./chat-handlers"
+import { estimateChatTokens, handleChatTokenEstimateGet } from "./chat-handlers"
 import {
   handleChatContextBreakdownGet,
   handleChatContextSectionGet,
 } from "./context-report-handlers"
+import { resetContextReportToolCache } from "./context-report-tool-cache"
 import { buildSkillsCatalogText } from "./message-run-handlers/utils/prepare-run"
 
 function makeTool(
@@ -162,6 +167,10 @@ function baseQuery(
     ...overrides,
   }
 }
+
+beforeEach(() => {
+  resetContextReportToolCache()
+})
 
 describe("context report handlers", () => {
   it("reconciles the 7 categories to the footer estimate and integer percents to 100", async () => {
@@ -463,7 +472,12 @@ describe("context report handlers", () => {
     const current = section.items.find((item) =>
       item.contentText.includes("Current reply"),
     )
-    expect(current?.reasoningText).toBe("Current thoughts")
+    // Idle chat simulates the next request: run-3 is a finished run, so its
+    // reasoning is not sent.
+    expect(current?.reasoningText).toBeNull()
+    expect(current?.footerNote).toContain(
+      "Reasoning of finished runs is not sent",
+    )
 
     // run-1 is covered by the summary, so its reply is not sent at all.
     expect(
@@ -770,5 +784,350 @@ describe("context report handlers", () => {
         )
       }
     }
+  })
+
+  it("simulates the next request when idle: elides last finished run tool results and drops its reasoning", async () => {
+    const bigResult = "x".repeat(80_000)
+    const runs = [
+      makeRun(1, {
+        assistantMessages: [
+          {
+            content: "First reply",
+            createdAt: 110,
+            id: "a-1",
+            messageRunId: "run-1",
+            role: "assistant",
+            thoughts: "First thoughts",
+            tools: [],
+          },
+        ],
+      }),
+      makeRun(2, {
+        assistantMessages: [
+          makeToolAssistant(2, bigResult, { thoughts: "Last thoughts" }),
+        ],
+      }),
+    ]
+    const ctx = setupContext({ chat: makeChat(), runs })
+    const toolResults = await handleChatContextSectionGet(
+      ctx,
+      baseQuery(),
+      "tool-results",
+    )
+    const messages = await handleChatContextSectionGet(
+      ctx,
+      baseQuery(),
+      "messages",
+    )
+
+    const bigItem = toolResults.items.find(
+      (item) => item.originalResult.length >= bigResult.length - 200,
+    )
+    expect(bigItem).toBeDefined()
+    expect(bigItem?.runId).toBe("run-2")
+    expect(bigItem?.elision).toBe("elided")
+    expect(bigItem?.asSentResult.length).toBeLessThan(1000)
+
+    const lastAssistant = messages.items.find((item) =>
+      item.contentText.includes("Answer 2"),
+    )
+    expect(lastAssistant?.runLabel).toBe("Run 2")
+    expect(lastAssistant?.reasoningText).toBeNull()
+    expect(lastAssistant?.footerNote).toContain(
+      "Reasoning of finished runs is not sent",
+    )
+    const userItems = messages.items.filter((item) => item.bucket === "user")
+    expect(userItems.map((item) => item.runLabel)).toEqual(["Run 1", "Run 2"])
+  })
+
+  it("sends reasoning of the active run unless the provider is OpenAI", async () => {
+    const runs = [
+      makeRun(1, {
+        assistantMessages: [
+          {
+            content: "Active reply",
+            createdAt: 110,
+            id: "a-1",
+            messageRunId: "run-1",
+            role: "assistant",
+            thoughts: "Active thoughts",
+            tools: [],
+          },
+        ],
+      }),
+    ]
+    const chat = makeChat({ isGenerating: true })
+    const ctx = setupContext({ chat, runs })
+
+    const nonOpenAi = await handleChatContextSectionGet(
+      ctx,
+      baseQuery(),
+      "messages",
+    )
+    const nonOpenAiItem = nonOpenAi.items.find(
+      (item) => item.kind === "assistant",
+    )
+    expect(nonOpenAiItem?.reasoningText).toBe("Active thoughts")
+    expect(nonOpenAiItem?.title).toContain("current run")
+
+    ctx.store.getModelProviderById.mockResolvedValue({
+      id: "provider-1",
+      name: "OpenAI",
+      settings: { apiKey: "test-key" },
+      type: "openai",
+    })
+    const openAi = await handleChatContextSectionGet(
+      ctx,
+      baseQuery(),
+      "messages",
+    )
+    const openAiItem = openAi.items.find((item) => item.kind === "assistant")
+    expect(openAiItem?.reasoningText).toBeNull()
+    expect(openAiItem?.subtitle).toBe("Assistant text")
+    expect(openAiItem?.footerNote).toContain(
+      "Reasoning of finished runs is not sent",
+    )
+  })
+
+  it("keeps system and tools categories after /compact and reconciles with chatTokenEstimateGet", async () => {
+    const runs = [
+      makeRun(1, {
+        assistantMessages: [
+          {
+            content: "First answer",
+            createdAt: 110,
+            id: "a-1",
+            messageRunId: "run-1",
+            promptTokens: 40_000,
+            role: "assistant",
+            tokenCount: 50,
+            tools: [],
+          },
+        ],
+      }),
+      makeRun(2, {
+        assistantMessages: [
+          {
+            content: "Second answer",
+            createdAt: 210,
+            id: "a-2",
+            messageRunId: "run-2",
+            promptTokens: 41_000,
+            role: "assistant",
+            tokenCount: 60,
+            tools: [],
+          },
+        ],
+      }),
+    ]
+    const chat = makeChat({
+      historySummary: {
+        content: "Compacted conversation summary",
+        createdAt: 500,
+        throughRunId: "run-2",
+        tokenCount: 4,
+      },
+    })
+    const ctx = setupContext({ chat, runs })
+
+    const summary = await handleChatTokenEstimateGet(ctx, "chat-1")
+    const report = await handleChatContextBreakdownGet(ctx, baseQuery())
+    const messages = await handleChatContextSectionGet(
+      ctx,
+      baseQuery(),
+      "messages",
+    )
+
+    expect(summary).not.toBeNull()
+    expect(summary!).toBeGreaterThan(100)
+    const categoryTokens = (id: string) =>
+      report.categories.find((category) => category.id === id)?.tokens ?? 0
+    expect(categoryTokens("system")).toBeGreaterThan(0)
+    expect(categoryTokens("tools")).toBeGreaterThan(0)
+    expect(report.measured).toBe(true)
+    expect(report.totalTokens).toBe(summary)
+    expect(report.totalTokens).toBeGreaterThan(100)
+    expect(
+      report.categories.reduce((total, category) => total + category.tokens, 0),
+    ).toBe(report.totalTokens)
+
+    const summaryItem = messages.items.find((item) => item.kind === "summary")
+    expect(summaryItem?.contentText).toContain("Compacted conversation summary")
+    expect(summaryItem?.runLabel).toBe("Runs 1–2")
+
+    const draft = { attachments: [], content: "Follow-up after compact" }
+    const withDraft = await handleChatContextBreakdownGet(
+      ctx,
+      baseQuery({ draft }),
+    )
+    const draftFooter = Math.ceil(
+      serializeUserMessageContent({
+        attachments: [],
+        content: draft.content,
+      }).length / 4,
+    )
+    expect(withDraft.totalTokens).toBe(summary! + draftFooter)
+    expect(
+      withDraft.categories.reduce(
+        (total, category) => total + category.tokens,
+        0,
+      ),
+    ).toBe(withDraft.totalTokens)
+  })
+
+  it("adds draft image tokens to measured total without reducing system, tools or messages", async () => {
+    const runs = [
+      makeRun(1, {
+        assistantMessages: [
+          {
+            content: "Measured reply",
+            createdAt: 110,
+            id: "a-1",
+            messageRunId: "run-1",
+            promptTokens: 50_000,
+            role: "assistant",
+            tokenCount: 200,
+            tools: [],
+          },
+        ],
+      }),
+    ]
+    const ctx = setupContext({ chat: makeChat(), runs })
+    const imageAttachment = {
+      content: "aGVsbG8=",
+      mediaType: "image/png",
+      name: "draft.png",
+      size: 5,
+      type: "file" as const,
+    }
+    const baseDraft = { attachments: [], content: "Check this" }
+    const imageDraft = {
+      attachments: [imageAttachment],
+      content: "Check this",
+    }
+
+    const withoutImage = await handleChatContextBreakdownGet(
+      ctx,
+      baseQuery({ draft: baseDraft }),
+    )
+    const withImage = await handleChatContextBreakdownGet(
+      ctx,
+      baseQuery({ draft: imageDraft }),
+    )
+
+    const footerDelta =
+      Math.ceil(serializeUserMessageContent(imageDraft).length / 4) -
+      Math.ceil(serializeUserMessageContent(baseDraft).length / 4)
+    expect(withImage.totalTokens - withoutImage.totalTokens).toBe(
+      1000 + footerDelta,
+    )
+
+    for (const id of ["system", "tools", "messages"] as const) {
+      expect(
+        withImage.categories.find((category) => category.id === id)?.tokens,
+      ).toBe(
+        withoutImage.categories.find((category) => category.id === id)?.tokens,
+      )
+    }
+    expect(withImage.categories.find((c) => c.id === "images")?.tokens).toBe(
+      (withoutImage.categories.find((c) => c.id === "images")?.tokens ?? 0) +
+        1000,
+    )
+    expect(
+      withImage.categories.reduce(
+        (total, category) => total + category.tokens,
+        0,
+      ),
+    ).toBe(withImage.totalTokens)
+  })
+
+  it("caches tool and instruction resolution briefly with single-flight sharing", async () => {
+    vi.useFakeTimers()
+    try {
+      const ctx = setupContext({ chat: makeChat() })
+      const resolveTools = vi.fn(() =>
+        Promise.resolve([
+          makeTool("mcp__github__search_issues", { group: "github" }),
+        ]),
+      )
+      const resolveInstructions = vi.fn(() =>
+        Promise.resolve([
+          { source: "mcp__github", text: "Cached instructions" },
+        ]),
+      )
+      ctx.toolset.providers = [{ resolveInstructions, resolveTools }]
+
+      const firstDraft = { attachments: [], content: "First draft" }
+      const secondDraft = { attachments: [], content: "Second draft longer" }
+      const [reportA, sectionA] = await Promise.all([
+        handleChatContextBreakdownGet(ctx, baseQuery({ draft: firstDraft })),
+        handleChatContextSectionGet(
+          ctx,
+          baseQuery({ draft: secondDraft }),
+          "draft",
+        ),
+        handleChatTokenEstimateGet(ctx, "chat-1"),
+      ])
+      expect(reportA).toBeDefined()
+      expect(sectionA.items[0]?.title).toBe("Second draft longer")
+      expect(resolveTools).toHaveBeenCalledTimes(1)
+      expect(resolveInstructions).toHaveBeenCalledTimes(1)
+
+      // Draft changes bypass the cache and are reflected immediately.
+      const draftB = await handleChatContextSectionGet(
+        ctx,
+        baseQuery({ draft: secondDraft }),
+        "draft",
+      )
+      expect(draftB.items[0]?.title).toBe("Second draft longer")
+      expect(resolveTools).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(3_000)
+      await handleChatContextBreakdownGet(ctx, baseQuery())
+      expect(resolveTools).toHaveBeenCalledTimes(2)
+      expect(resolveInstructions).toHaveBeenCalledTimes(2)
+
+      // Changing chat settings misses the settings-keyed entry.
+      ctx.store.getChatById.mockResolvedValue(
+        makeChat({
+          settings: {
+            tools: [{ enabled: false, name: "read_webpage" }],
+          },
+        }),
+      )
+      await handleChatContextBreakdownGet(ctx, baseQuery())
+      expect(resolveTools).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("does not cache rejected tool resolutions and isolates different toolsets", async () => {
+    const ctxA = setupContext({ chat: makeChat() })
+    let failOnce = true
+    const resolveToolsA = vi.fn(() => {
+      if (failOnce) {
+        failOnce = false
+        return Promise.reject(new Error("MCP unavailable"))
+      }
+      return Promise.resolve([
+        makeTool("mcp__github__search_issues", { group: "github" }),
+      ])
+    })
+    ctxA.toolset.providers = [{ resolveTools: resolveToolsA }]
+
+    await expect(
+      handleChatContextBreakdownGet(ctxA, baseQuery()),
+    ).rejects.toThrow("MCP unavailable")
+    await expect(
+      handleChatContextBreakdownGet(ctxA, baseQuery()),
+    ).resolves.toBeDefined()
+    expect(resolveToolsA).toHaveBeenCalledTimes(2)
+
+    const ctxB = setupContext({ chat: makeChat() })
+    const resolveToolsB = vi.fn(() => Promise.resolve([]))
+    ctxB.toolset.providers = [{ resolveTools: resolveToolsB }]
+    await handleChatContextBreakdownGet(ctxB, baseQuery())
+    expect(resolveToolsB).toHaveBeenCalledTimes(1)
   })
 })

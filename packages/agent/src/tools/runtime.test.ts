@@ -15,6 +15,7 @@ import {
   defaultToolTimeoutMs,
   executeToolCalls,
   getEnabledTools,
+  interruptedToolResult,
 } from "./runtime"
 
 function createTool(name: string, overrides: Partial<Tool> = {}): Tool {
@@ -262,9 +263,11 @@ describe("executeToolCalls", () => {
       execution: "sequential",
     })
     const later = createTool("later")
-    execution.askUser = vi.fn(() =>
-      Promise.reject(new MessageRunStoppedError()),
-    )
+    execution.askUser = vi.fn((entry: MessageAssistantTool) => {
+      entry.result = { awaitingInput: true, ok: true, question: "?" }
+      return Promise.reject(new MessageRunStoppedError())
+    })
+    const assistantMessage = createAssistantMessage()
 
     const { stopped } = await executeToolCalls(
       [
@@ -272,12 +275,42 @@ describe("executeToolCalls", () => {
         { arguments: "{}", id: "call-2", name: "later" },
       ],
       [asking, later],
-      createAssistantMessage(),
+      assistantMessage,
       execution,
     )
 
     expect(stopped).toBe(true)
     expect(later.execute).not.toHaveBeenCalled()
+    const [entry] = assistantMessage.tools
+    expect(entry.status).toBe("failed")
+    expect(entry.result).toEqual(interruptedToolResult)
+    expect(entry.result?.ok).toBe(false)
+    expect(entry.result).not.toHaveProperty("awaitingInput")
+  })
+
+  it("records a non-interrupting stop error when stopped before executing", async () => {
+    const asking = createTool("asking", { execution: "sequential" })
+    execution.askUser = vi.fn((entry: MessageAssistantTool) => {
+      entry.result = { awaitingInput: true, ok: true, question: "?" }
+      return Promise.reject(new MessageRunStoppedError())
+    })
+    execution.requestApproval = (entry) =>
+      execution.askUser(entry, { followUp: [], question: "?" }).then(() => true)
+    const assistantMessage = createAssistantMessage()
+
+    const { stopped } = await executeToolCalls(
+      [{ arguments: "{}", id: "call-1", name: "asking" }],
+      [asking],
+      assistantMessage,
+      execution,
+    )
+
+    expect(stopped).toBe(true)
+    expect(assistantMessage.tools[0]).toMatchObject({
+      result: { error: "The run was stopped.", ok: false },
+      status: "failed",
+    })
+    expect(assistantMessage.tools[0].result).not.toHaveProperty("awaitingInput")
   })
 
   it("passes the call's entry to askUser", async () => {

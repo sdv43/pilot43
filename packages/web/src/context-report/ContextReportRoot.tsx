@@ -57,7 +57,6 @@ export function ContextReportRoot() {
   const [initialUrl] = useState(() =>
     parseContextReportUrl(window.location.search),
   )
-  const chatId = initialUrl.chatId
   const initialWorkspaceId = initialUrl.workspaceId
 
   const [navId, setNavId] = useState<ContextReportNavId>(initialUrl.navId)
@@ -91,7 +90,12 @@ export function ContextReportRoot() {
     return () => window.removeEventListener("popstate", handlePopState)
   }, [])
 
-  const snapshot = useContextReportDraftSubscriber(chatId)
+  const snapshot = useContextReportDraftSubscriber({
+    chatId: initialUrl.chatId,
+    ...(initialUrl.panelId ? { panelId: initialUrl.panelId } : {}),
+    ...(initialWorkspaceId ? { workspaceId: initialWorkspaceId } : {}),
+  })
+  const chatId = snapshot ? snapshot.chatId : initialUrl.chatId
 
   const urlModel = initialUrl.model
   const effectiveModel = useMemo<ContextReportModelRef>(() => {
@@ -104,7 +108,7 @@ export function ContextReportRoot() {
     return emptyModel
   }, [snapshot?.model, urlModel])
 
-  const debouncedDraft = useDebouncedValue(snapshot?.draft, 200)
+  const debouncedDraft = useDebouncedValue(snapshot?.draft, 500)
   const snapshotToolsState = snapshot?.toolsState
 
   const reportQuery = useMemo<ContextReportQuery>(

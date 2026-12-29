@@ -6,6 +6,7 @@ import type { AgentContext } from "../../../context"
 import type { ChatMessage, ModelAdapter, StreamChunk } from "../../../models"
 
 import { createAgentStore, createMemoryStorage } from "../../../storage"
+import { MessageRunStoppedError } from "../../../tools/errors"
 import {
   chunkTranscripts,
   getRunsToSummarise,
@@ -14,6 +15,7 @@ import {
   summariseChatHistory,
   writeHistorySummary,
 } from "./history-summary"
+import { UnfinishedReplyError } from "./provider-errors"
 
 function makeRun(id: string, text = "Hello", createdAt = 1): MessageRun {
   return {
@@ -228,6 +230,77 @@ describe("summariseChatHistory", () => {
     const saved = await ctx.store.getChatById(chat.id)
     expect(saved?.isSummarisingHistory).toBe(false)
     expect(saved?.historySummary).toBeUndefined()
+  })
+
+  it("keeps the previous summary when stopped mid-summary", async () => {
+    const runs = ["r1", "r2", "r3"].map((id) => makeRun(id))
+    const previousSummary = {
+      content: "Old summary",
+      createdAt: 1,
+      throughRunId: "r1",
+      tokenCount: 3,
+    }
+    await ctx.store.updateChatState(chat.id, {
+      historySummary: previousSummary,
+    })
+    const controller = new AbortController()
+    const adapter = {
+      async *chat() {
+        await Promise.resolve()
+        yield { content: "Partial summary", done: false }
+        controller.abort()
+      },
+    } as unknown as ModelAdapter
+
+    await expect(
+      summariseChatHistory(ctx, {
+        adapter,
+        chatId: chat.id,
+        keepRecent: false,
+        notifyRunId: "r3",
+        runs,
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(MessageRunStoppedError)
+
+    expect(await ctx.store.getChatById(chat.id)).toMatchObject({
+      historySummary: previousSummary,
+      isSummarisingHistory: false,
+    })
+  })
+
+  it("keeps the previous summary when the stream ends without done", async () => {
+    const runs = ["r1", "r2", "r3"].map((id) => makeRun(id))
+    const previousSummary = {
+      content: "Old summary",
+      createdAt: 1,
+      throughRunId: "r1",
+      tokenCount: 3,
+    }
+    await ctx.store.updateChatState(chat.id, {
+      historySummary: previousSummary,
+    })
+    const adapter = {
+      async *chat() {
+        await Promise.resolve()
+        yield { content: "Partial summary", done: false }
+      },
+    } as unknown as ModelAdapter
+
+    await expect(
+      summariseChatHistory(ctx, {
+        adapter,
+        chatId: chat.id,
+        keepRecent: false,
+        notifyRunId: "r3",
+        runs,
+      }),
+    ).rejects.toThrow(UnfinishedReplyError)
+
+    expect(await ctx.store.getChatById(chat.id)).toMatchObject({
+      historySummary: previousSummary,
+      isSummarisingHistory: false,
+    })
   })
 })
 

@@ -10,8 +10,10 @@ import { serializeUserMessageContent } from "@pilot43/protocol"
 import type { AgentContext } from "../../../context"
 
 import { type ChatMessage, type ModelAdapter } from "../../../models"
+import { MessageRunStoppedError } from "../../../tools/errors"
 import { toConversationMessages } from "./chat-history"
 import { notifyMessageRunUpdated } from "./notify"
+import { UnfinishedReplyError } from "./provider-errors"
 
 /** Latest runs before the current one that are always sent in full. */
 export const keptRecentRunCount = 2
@@ -248,6 +250,10 @@ export async function writeHistorySummary({
   let summary = previousSummary
 
   for (const chunk of chunks) {
+    if (signal?.aborted) {
+      throw new MessageRunStoppedError()
+    }
+
     summary = await requestSummary(adapter, summary, chunk, signal)
   }
 
@@ -268,6 +274,7 @@ async function requestSummary(
     ? `<previous_summary>\n${previousSummary}\n</previous_summary>\n\n`
     : ""
   let content = ""
+  let finished = false
 
   for await (const chunk of adapter.chat(
     [
@@ -282,8 +289,17 @@ async function requestSummary(
     content += chunk.content
 
     if (chunk.done) {
+      finished = true
       break
     }
+  }
+
+  if (signal?.aborted) {
+    throw new MessageRunStoppedError()
+  }
+
+  if (!finished) {
+    throw new UnfinishedReplyError()
   }
 
   if (!content.trim()) {
@@ -308,7 +324,9 @@ interface SummariseChatOptions {
 
 /**
  * Folds the chat's earlier runs into its history summary. Returns the new
- * summary, or `undefined` when there is nothing left to summarise.
+ * summary, or `undefined` when there is nothing left to summarise. Throws
+ * {@link MessageRunStoppedError} when the signal aborts, keeping the previous
+ * summary.
  */
 export async function summariseChatHistory(
   ctx: AgentContext,
@@ -352,6 +370,10 @@ export async function summariseChatHistory(
       signal,
     })
 
+    if (signal?.aborted) {
+      throw new MessageRunStoppedError()
+    }
+
     summary = {
       content,
       createdAt: Date.now(),
@@ -362,7 +384,7 @@ export async function summariseChatHistory(
     return summary
   } finally {
     await ctx.store.updateChatState(chatId, {
-      ...(summary ? { historySummary: summary } : {}),
+      ...(summary && !signal?.aborted ? { historySummary: summary } : {}),
       isSummarisingHistory: false,
     })
     notifyMessageRunUpdated(ctx, chatId, notifyRunId)

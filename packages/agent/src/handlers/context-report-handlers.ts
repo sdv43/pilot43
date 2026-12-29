@@ -23,17 +23,16 @@ import type {
   ContextReportToolsSection,
   FileAttachment,
   MessageAssistant,
+  MessageRun,
   MessageUser,
   Prompt,
 } from "@pilot43/protocol"
 
 import {
   builtinPrompts,
-  builtinSkills,
   contextReportCategories,
   contextReportChatNotFoundMessage,
   defaultHistorySummaryThreshold,
-  filterSkillsForWorkspace,
   getBase64ByteLength,
   getFileAttachmentDataUrl,
   getKnownContextWindow,
@@ -47,8 +46,11 @@ import type { ChatAssistantMessage } from "../models"
 import type { Tool } from "../tools/types"
 import type { SystemPromptPart } from "./message-run-handlers/utils/prepare-run"
 
-import { getEnabledTools, getToolInstructions } from "../tools/runtime"
 import { estimateChatTokens } from "./chat-handlers"
+import {
+  estimateToolSchemaTokens,
+  resolveSystemAndTools,
+} from "./context-report-tool-cache"
 import {
   allocateIntegerPercents,
   allocatePercentTenths,
@@ -67,11 +69,6 @@ import {
   getValidHistorySummary,
   imageTokens,
 } from "./message-run-handlers/utils/history-summary"
-import {
-  buildSkillsCatalogText,
-  buildSystemPromptParts,
-  filterToolsForWorkspace,
-} from "./message-run-handlers/utils/prepare-run"
 import { getToolSource } from "./message-run-handlers/utils/user-prompts"
 import { resolveModelContextWindow } from "./model-provider-handlers"
 
@@ -338,16 +335,14 @@ async function buildContextReportModel(
   const workspace = workspaceId
     ? await ctx.store.getWorkspaceById(workspaceId)
     : undefined
-  const [messageRuns, settings, provider, allPrompts, userSkills] =
-    await Promise.all([
-      chat ? ctx.store.getMessageRunsByChat(chat.id) : Promise.resolve([]),
-      ctx.store.getAppSettings(),
-      query.model.providerId
-        ? ctx.store.getModelProviderById(query.model.providerId)
-        : Promise.resolve(undefined),
-      ctx.store.getAllPrompts(),
-      ctx.store.getAllSkills(),
-    ])
+  const [messageRuns, settings, provider, allPrompts] = await Promise.all([
+    chat ? ctx.store.getMessageRunsByChat(chat.id) : Promise.resolve([]),
+    ctx.store.getAppSettings(),
+    query.model.providerId
+      ? ctx.store.getModelProviderById(query.model.providerId)
+      : Promise.resolve(undefined),
+    ctx.store.getAllPrompts(),
+  ])
 
   const contextWindow =
     query.model.contextWindow ??
@@ -370,32 +365,52 @@ async function buildContextReportModel(
     workspaceId: workspaceId ?? "",
   }
 
-  const [availableTools, toolInstructions] = await Promise.all([
-    getEnabledTools(effectiveChat, ctx.toolset, { store: ctx.store }),
-    getToolInstructions(effectiveChat, ctx.toolset, { store: ctx.store }),
-  ])
-  const tools = filterToolsForWorkspace(availableTools, workspace)
+  const {
+    systemPrompt,
+    systemPromptParts,
+    systemAndToolsTokens,
+    systemRawWeight,
+    tools,
+    toolsRawWeight,
+  } = await resolveSystemAndTools(ctx, effectiveChat, workspace)
   const prompts: Prompt[] = [...builtinPrompts, ...allPrompts]
-  const enabledSkills = filterSkillsForWorkspace(
-    [...builtinSkills, ...userSkills],
-    workspace,
-  )
-  const systemPromptParts = buildSystemPromptParts(
-    ctx.systemPrompt(),
-    workspace?.systemPrompt,
-    toolInstructions,
-    buildSkillsCatalogText(enabledSkills),
-  )
-  const systemPrompt = systemPromptParts.map((part) => part.rawText).join("")
   const toolResultBudgetChars = Math.min(
     historyToolResultBudget,
     contextWindow
       ? Math.floor(contextWindow * toolResultsWindowShare * charsPerToken)
       : Infinity,
   )
+  const isGenerating = chat?.isGenerating ?? false
+  const syntheticRunId = "context-report-next-run"
+  const nextRunCreatedAt = (messageRuns.at(-1)?.createdAt ?? 0) + 1
+  const syntheticRun: MessageRun = {
+    assistantMessages: [],
+    chatId: effectiveChat.id,
+    createdAt: nextRunCreatedAt,
+    error: null,
+    id: syntheticRunId,
+    modelMeta: {
+      name: query.model.name,
+      provider: query.model.providerId,
+      settings: {},
+    },
+    status: "pending",
+    updatedAt: nextRunCreatedAt,
+    userMessage: {
+      attachments: [],
+      content: "",
+      createdAt: nextRunCreatedAt,
+      id: "context-report-next-user",
+      messageRunId: syntheticRunId,
+      role: "user",
+    },
+  }
+  const runsForHistory = isGenerating
+    ? messageRuns
+    : [...messageRuns, syntheticRun]
   const history = buildConversationHistoryDetailed(
     systemPrompt,
-    messageRuns,
+    runsForHistory,
     chat,
     prompts,
     contextWindow
@@ -412,10 +427,6 @@ async function buildContextReportModel(
   )
 
   const toolGroupDescriptors = buildToolGroupDescriptors(tools)
-  const toolsRawWeight = toolGroupDescriptors.reduce(
-    (total, group) => total + group.rawWeight,
-    0,
-  )
 
   const toolCallDescriptors: ToolCallDescriptor[] = []
   let toolResultsRawWeight = 0
@@ -424,10 +435,13 @@ async function buildContextReportModel(
   const imageDescriptors: ImageDescriptor[] = []
 
   const userMessageEntries = history.entries.filter(
-    (entry) => entry.kind === "user" && entry.userMessage,
+    (entry) =>
+      entry.kind === "user" &&
+      entry.userMessage &&
+      entry.runId !== syntheticRunId,
   )
   const lastUserEntry = userMessageEntries.at(-1)
-  const lastRunIndex = messageRuns.length - 1
+  const lastRunIndex = runsForHistory.length - 1
   const validSummary = getValidHistorySummary(chat, messageRuns)
   const coveredRunCount = validSummary
     ? Math.max(
@@ -435,7 +449,7 @@ async function buildContextReportModel(
         Math.min(
           messageRuns.findIndex((run) => run.id === validSummary.throughRunId) +
             1,
-          messageRuns.length - 1,
+          isGenerating ? messageRuns.length - 1 : messageRuns.length,
         ),
       )
     : 0
@@ -487,6 +501,10 @@ async function buildContextReportModel(
         subtitle: "Environment and todo list prepended",
         title: `${runLabel} · environment & todo list prepended`,
       })
+    }
+
+    if (entry.runId === syntheticRunId) {
+      continue
     }
 
     if (entry.kind === "user" && entry.userMessage) {
@@ -623,7 +641,7 @@ async function buildContextReportModel(
         messageDescriptors,
         entry.message,
         entry.assistantMessage,
-        entry.reasoningSent ?? false,
+        (entry.reasoningSent ?? false) && provider?.type !== "openai",
         runLabel,
         (entry.runIndex ?? 0) === lastRunIndex,
         `${entry.messageId ?? "assistant"}-${createdAt}`,
@@ -699,6 +717,7 @@ async function buildContextReportModel(
     : null
   const draftAttachmentDescriptors: AttachmentDescriptor[] = []
   let draftRawWeight = 0
+  let draftImageCount = 0
 
   if (draftParts && draftMessage) {
     const innerRequest = draftParts.requestBlock
@@ -720,6 +739,7 @@ async function buildContextReportModel(
 
     draftParts.attachmentParts.forEach((part, index) => {
       if (isImageAttachment(part.attachment)) {
+        draftImageCount += 1
         imageDescriptors.push({
           attachment: part.attachment,
           id: `draft-image-${index}`,
@@ -752,7 +772,6 @@ async function buildContextReportModel(
     (total, descriptor) => total + descriptor.rawWeight,
     0,
   )
-  const systemRawWeight = estimateTextTokens(systemPrompt)
 
   const rawCategoryWeights: Record<ContextReportCategoryId, number> = {
     attachments: attachmentsRawWeight,
@@ -765,7 +784,7 @@ async function buildContextReportModel(
   }
 
   const chatEstimate = chat
-    ? estimateChatTokens(messageRuns, validSummary)
+    ? estimateChatTokens(messageRuns, validSummary, systemAndToolsTokens)
     : null
   const draftFooterTokens = computeDraftFooterTokens(draftMessage)
   const rawTotal = contextReportCategories.reduce(
@@ -774,13 +793,31 @@ async function buildContextReportModel(
   )
   const measured = chatEstimate !== null
   const totalTokens = measured
-    ? (chatEstimate ?? 0) + draftFooterTokens
+    ? (chatEstimate ?? 0) + draftFooterTokens + draftImageCount * imageTokens
     : rawTotal
 
+  const sentImagesRawWeight =
+    (imageDescriptors.length - draftImageCount) * imageTokens
   const categoryTokenList = allocateTokens(
-    contextReportCategories.map((category) => rawCategoryWeights[category.id]),
-    totalTokens,
+    contextReportCategories.map((category) => {
+      if (!measured) return rawCategoryWeights[category.id]
+      if (category.id === "draft") return 0
+      if (category.id === "images") return sentImagesRawWeight
+      return rawCategoryWeights[category.id]
+    }),
+    measured ? (chatEstimate ?? 0) : totalTokens,
   )
+  if (measured) {
+    contextReportCategories.forEach((category, index) => {
+      if (category.id === "draft") {
+        categoryTokenList[index] =
+          (categoryTokenList[index] ?? 0) + draftFooterTokens
+      } else if (category.id === "images") {
+        categoryTokenList[index] =
+          (categoryTokenList[index] ?? 0) + draftImageCount * imageTokens
+      }
+    })
+  }
   const categoryPercents = allocateIntegerPercents(categoryTokenList)
 
   const categories: ContextReportCategorySummary[] =
@@ -986,7 +1023,7 @@ function pushAssistantMessageDescriptor(
   id: string,
   createdAt: number,
 ): void {
-  const reasoning = message.reasoning
+  const reasoning = reasoningSent ? message.reasoning : undefined
   const parts: string[] = []
   if (reasoning?.text) {
     parts.push(reasoning.text)
@@ -1307,13 +1344,7 @@ function buildToolGroupDescriptors(tools: Tool[]): ToolGroupDescriptor[] {
     const toolItem = {
       description: tool.definition.description,
       name: tool.definition.name,
-      rawWeight: estimateTextTokens(
-        JSON.stringify({
-          description: tool.definition.description,
-          inputSchema: tool.inputSchema,
-          name: tool.definition.name,
-        }),
-      ),
+      rawWeight: estimateToolSchemaTokens(tool),
       schemaJson: JSON.stringify(tool.inputSchema, null, 2),
       shortDescription:
         tool.definition.shortDescription ?? tool.definition.description,

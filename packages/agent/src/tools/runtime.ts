@@ -293,7 +293,7 @@ async function executeToolCall(
     await notifyAfterExecute(execution.policy, request, result, context)
   } catch (error) {
     if (error instanceof MessageRunStoppedError) {
-      entry.result ??= isExecuting
+      entry.result = isExecuting
         ? interruptedToolResult
         : { error: "The run was stopped.", ok: false }
       entry.status = "failed"

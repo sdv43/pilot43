@@ -106,6 +106,8 @@ const scenario = scenarioId ? getScenario(scenarioId) : undefined
 
 if (scenario) {
   useStore.setState({
+    collapsedModelProviderIds: [],
+    favoriteModelIds: [],
     lastSelectedWorkspaceId: "w1",
     ...scenario.store,
     theme,

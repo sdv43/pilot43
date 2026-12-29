@@ -72,12 +72,19 @@ export interface ContextReportUrlParams {
   chatId: null | string
   model: ContextReportModelRef
   navId?: ContextReportNavId
+  panelId?: null | string
   workspaceId?: null | string
 }
 
 export function buildContextReportUrl(
   baseUrl: string,
-  { chatId, model, navId = "overview", workspaceId }: ContextReportUrlParams,
+  {
+    chatId,
+    model,
+    navId = "overview",
+    panelId,
+    workspaceId,
+  }: ContextReportUrlParams,
 ): string {
   const url = new URL(contextReportFileName, baseUrl)
 
@@ -86,6 +93,9 @@ export function buildContextReportUrl(
   }
   if (workspaceId) {
     url.searchParams.set("workspaceId", workspaceId)
+  }
+  if (panelId) {
+    url.searchParams.set("panelId", panelId)
   }
   url.searchParams.set("model", model.name)
   url.searchParams.set("providerId", model.providerId)
@@ -101,6 +111,7 @@ export interface ParsedContextReportUrl {
   chatId: null | string
   model: ContextReportModelRef
   navId: ContextReportNavId
+  panelId?: string
   workspaceId?: string
 }
 
@@ -108,6 +119,7 @@ export function parseContextReportUrl(search: string): ParsedContextReportUrl {
   const params = new URLSearchParams(search)
   const chatId = params.get("chatId") || null
   const workspaceId = params.get("workspaceId") || undefined
+  const panelId = params.get("panelId") || undefined
   const contextWindowParam = Number(params.get("contextWindow"))
   const contextWindow =
     Number.isFinite(contextWindowParam) && contextWindowParam > 0
@@ -122,6 +134,7 @@ export function parseContextReportUrl(search: string): ParsedContextReportUrl {
       ...(contextWindow ? { contextWindow } : {}),
     },
     navId: parseContextReportSectionParam(params.get("section")),
+    ...(panelId ? { panelId } : {}),
     ...(workspaceId ? { workspaceId } : {}),
   }
 }
@@ -136,12 +149,23 @@ export function isContextReportChannelMessage(
   const candidate = value as {
     chatId?: unknown
     draft?: unknown
+    panelId?: unknown
+    requestId?: unknown
     type?: unknown
     toolsState?: unknown
+    workspaceId?: unknown
+  }
+
+  if (
+    typeof candidate.panelId !== "string" ||
+    (candidate.workspaceId !== undefined &&
+      typeof candidate.workspaceId !== "string")
+  ) {
+    return false
   }
 
   if (candidate.type === "hello") {
-    return "chatId" in candidate
+    return "chatId" in candidate && typeof candidate.requestId === "string"
   }
 
   return (
@@ -151,5 +175,43 @@ export function isContextReportChannelMessage(
     candidate.draft !== null &&
     typeof candidate.toolsState === "object" &&
     candidate.toolsState !== null
+  )
+}
+
+export interface ContextReportBridgeAddress {
+  chatId?: null | string
+  panelId?: string
+  workspaceId?: string
+}
+
+/**
+ * Matches snapshots by panel identity (and workspace when set) so a report
+ * follows its composer into a newly created chat; falls back to `chatId` only
+ * for report URLs opened without a `panelId`.
+ */
+export function matchesContextReportSnapshot(
+  subscriber: ContextReportBridgeAddress,
+  message: Extract<ContextReportChannelMessage, { type: "snapshot" }>,
+): boolean {
+  if (subscriber.panelId) {
+    if (message.panelId !== subscriber.panelId) {
+      return false
+    }
+  } else if (message.chatId !== (subscriber.chatId ?? null)) {
+    return false
+  }
+
+  return (
+    !subscriber.workspaceId || message.workspaceId === subscriber.workspaceId
+  )
+}
+
+export function shouldReplyToContextReportHello(
+  publisher: ContextReportBridgeAddress & { panelId: string },
+  message: Extract<ContextReportChannelMessage, { type: "hello" }>,
+): boolean {
+  return (
+    message.panelId === publisher.panelId &&
+    (!publisher.workspaceId || message.workspaceId === publisher.workspaceId)
   )
 }

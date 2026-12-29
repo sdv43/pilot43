@@ -114,10 +114,10 @@ export class OpenAIAdapter implements ModelAdapter {
       ...(config?.tools ? { tools: toOpenAITools(config.tools) } : {}),
     } satisfies Parameters<typeof this.client.chat.completions.create>[0]
 
-    const stream = await this.client.chat.completions.create(
-      request,
-      ...(config?.signal ? [{ signal: config.signal }] : []),
-    )
+    const stream = await this.client.chat.completions.create(request, {
+      maxRetries: 0,
+      ...(config?.signal ? { signal: config.signal } : {}),
+    })
     const toolCallsByIndex = new Map<number, ChatToolCall>()
     let didEmitDone = false
     let finishDetected = false

@@ -1,10 +1,32 @@
+import type { BrowserContext, Page } from "@playwright/test"
+
 import { expect, test } from "../fixtures"
 import {
   callBackend,
   startFakeOpenAIServer,
   waitForMessageRunStatus,
 } from "./utils/backend"
-import { getMessageEditor } from "./utils/footer"
+import { getMessageEditor, getSendMessageButton } from "./utils/footer"
+
+async function openReportFromComposer(
+  page: Page,
+  context: BrowserContext,
+): Promise<Page> {
+  const trigger = page.getByTestId("token-estimation")
+  await expect(trigger).toBeVisible({ timeout: 15_000 })
+  await trigger.click()
+  const popover = page.getByTestId("context-breakdown-popover")
+  await expect(popover).toBeVisible()
+
+  const [reportPage] = await Promise.all([
+    context.waitForEvent("page", { timeout: 15_000 }),
+    page.getByTestId("context-breakdown-open-report").click(),
+  ])
+  await reportPage.waitForLoadState("domcontentloaded")
+  await reportPage.setViewportSize({ height: 900, width: 1280 })
+
+  return reportPage
+}
 
 test.describe("Context breakdown and report (real backend integration)", () => {
   test("opens the breakdown popover and full report tab with live data", async ({
@@ -280,6 +302,162 @@ test.describe("Context breakdown and report (real backend integration)", () => {
       await bootstrap.close()
       await page.close()
     } finally {
+      await server.close()
+    }
+  })
+
+  test("isolates draft bridges between two unsaved-chat panels in one workspace", async ({
+    context,
+    extensionId,
+  }) => {
+    test.setTimeout(90_000)
+
+    const server = await startFakeOpenAIServer([{ content: "Unused reply" }])
+    const pages: Page[] = []
+
+    try {
+      const bootstrap = await context.newPage()
+      pages.push(bootstrap)
+      await bootstrap.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+
+      await callBackend(bootstrap, "modelProviderCreate", {
+        models: { "fake-model": { contextWindow: 200_000 } },
+        name: "Fake",
+        settings: { apiKey: "key", host: server.host },
+        type: "openai",
+      })
+      const workspace = await callBackend(bootstrap, "workspaceCreate", {
+        name: "Shared workspace",
+      })
+
+      const pageA = await context.newPage()
+      const pageB = await context.newPage()
+      pages.push(pageA, pageB)
+      for (const p of [pageA, pageB]) {
+        await p.setViewportSize({ height: 800, width: 400 })
+        await p.goto(
+          `chrome-extension://${extensionId}/sidepanel.html#/w/${workspace.id}`,
+        )
+      }
+
+      const draftA = "Alpha panel unsaved draft about budgets"
+      const draftB = "Beta panel unsaved draft about hiring"
+      await getMessageEditor(pageA).fill(draftA)
+      await getMessageEditor(pageB).fill(draftB)
+
+      const reportA = await openReportFromComposer(pageA, context)
+      const reportB = await openReportFromComposer(pageB, context)
+      pages.push(reportA, reportB)
+
+      const panelA = new URL(reportA.url()).searchParams.get("panelId")
+      const panelB = new URL(reportB.url()).searchParams.get("panelId")
+      expect(panelA).toBeTruthy()
+      expect(panelB).toBeTruthy()
+      expect(panelA).not.toBe(panelB)
+
+      await reportA.getByTestId("report-nav-draft").click()
+      await reportB.getByTestId("report-nav-draft").click()
+      const draftSectionA = reportA.getByTestId("attachments-section")
+      const draftSectionB = reportB.getByTestId("attachments-section")
+      await expect(draftSectionA).toBeVisible()
+      await expect(draftSectionB).toBeVisible()
+
+      await expect(draftSectionA).toContainText(draftA, { timeout: 15_000 })
+      await expect(draftSectionB).toContainText(draftB, { timeout: 15_000 })
+      await expect(draftSectionA).not.toContainText(draftB)
+      await expect(draftSectionB).not.toContainText(draftA)
+
+      // Both reports must keep receiving their own panel's later edits only.
+      const draftAUpdate = "Alpha second edit 654321"
+      const draftBUpdate = "Beta second edit 123456"
+      await getMessageEditor(pageA).fill(`${draftA} ${draftAUpdate}`)
+      await getMessageEditor(pageB).fill(`${draftB} ${draftBUpdate}`)
+
+      await expect(draftSectionA).toContainText(draftAUpdate, {
+        timeout: 15_000,
+      })
+      await expect(draftSectionB).toContainText(draftBUpdate, {
+        timeout: 15_000,
+      })
+      await expect(draftSectionA).not.toContainText("Beta")
+      await expect(draftSectionB).not.toContainText("Alpha")
+    } finally {
+      for (const p of pages.reverse()) {
+        await p.close().catch(() => undefined)
+      }
+      await server.close()
+    }
+  })
+
+  test("clears sent draft and follows the saved chat after first message", async ({
+    context,
+    extensionId,
+  }) => {
+    test.setTimeout(90_000)
+
+    const server = await startFakeOpenAIServer([
+      { content: "Here is the release plan with milestones." },
+    ])
+    const pages: Page[] = []
+
+    try {
+      const bootstrap = await context.newPage()
+      pages.push(bootstrap)
+      await bootstrap.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+
+      await callBackend(bootstrap, "modelProviderCreate", {
+        models: { "fake-model": { contextWindow: 200_000 } },
+        name: "Fake",
+        settings: { apiKey: "key", host: server.host },
+        type: "openai",
+      })
+      const workspace = await callBackend(bootstrap, "workspaceCreate", {
+        name: "Release",
+      })
+
+      const page = await context.newPage()
+      pages.push(page)
+      await page.setViewportSize({ height: 800, width: 400 })
+      await page.goto(
+        `chrome-extension://${extensionId}/sidepanel.html#/w/${workspace.id}`,
+      )
+
+      const sentDraft = "Draft plan for the September release train"
+      await getMessageEditor(page).fill(sentDraft)
+
+      const reportPage = await openReportFromComposer(page, context)
+      pages.push(reportPage)
+      expect(new URL(reportPage.url()).searchParams.get("chatId")).toBeNull()
+      expect(new URL(reportPage.url()).searchParams.get("panelId")).toBeTruthy()
+
+      await reportPage.getByTestId("report-nav-draft").click()
+      const draftSection = reportPage.getByTestId("attachments-section")
+      await expect(draftSection).toBeVisible()
+      await expect(draftSection).toContainText(sentDraft, { timeout: 15_000 })
+
+      await getSendMessageButton(page).click()
+      await expect(page).toHaveURL(/#\/w\/[^/]+\/c\/[^/?#]+/, {
+        timeout: 15_000,
+      })
+      await waitForMessageRunStatus(
+        page,
+        page.url().match(/\/c\/([^/?#]+)/)?.[1] ?? "",
+        "completed",
+      )
+
+      // Report follows the same panelId into the saved chat and drops the draft.
+      await expect(draftSection).not.toContainText(sentDraft, {
+        timeout: 15_000,
+      })
+      await reportPage.getByTestId("report-nav-messages").click()
+      await expect(reportPage.getByTestId("messages-section")).toContainText(
+        sentDraft,
+        { timeout: 15_000 },
+      )
+    } finally {
+      for (const p of pages.reverse()) {
+        await p.close().catch(() => undefined)
+      }
       await server.close()
     }
   })

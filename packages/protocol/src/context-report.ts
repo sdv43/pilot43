@@ -337,5 +337,15 @@ export interface ContextReportDraftSnapshot {
 }
 
 export type ContextReportChannelMessage =
-  | (ContextReportDraftSnapshot & { type: "snapshot" })
-  | { chatId: Chat["id"] | null; requestId: string; type: "hello" }
+  | (ContextReportDraftSnapshot & {
+      panelId: string
+      type: "snapshot"
+      workspaceId?: string
+    })
+  | {
+      chatId: Chat["id"] | null
+      panelId: string
+      requestId: string
+      type: "hello"
+      workspaceId?: string
+    }

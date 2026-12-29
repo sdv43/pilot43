@@ -342,6 +342,69 @@ describe("a request that fails mid-reply", () => {
       status: "completed",
     })
   })
+
+  it("keeps retrying connection losses after a partial reply was removed", async () => {
+    mocks.chat.mockImplementationOnce(function* () {
+      yield { content: "Partial", done: false }
+      throw new Error("Connection error.")
+    })
+    mocks.chat.mockImplementationOnce(
+      // eslint-disable-next-line require-yield
+      function* () {
+        throw new Error("Connection error.")
+      },
+    )
+    mockReplies({ content: "Full" })
+    const generation = generate("run-1")
+
+    for (const attempt of [1, 2]) {
+      await vi.waitFor(async () => {
+        expect((await getRun("run-1"))?.continuationPrompt).toMatchObject({
+          attempt,
+        })
+      })
+      await handleChatMessageRunAnswer(ctx, "run-1", continuationAnswerContinue)
+    }
+    await generation
+
+    expect(mocks.chat).toHaveBeenCalledTimes(3)
+    expect(await getRun("run-1")).toMatchObject({
+      assistantMessages: [{ content: "Full" }],
+      error: null,
+      status: "completed",
+    })
+  })
+
+  it("gives up after all connection retries once a reply has started", async () => {
+    let attempt = 0
+    mocks.chat.mockImplementation(function* () {
+      attempt += 1
+
+      if (attempt === 1) {
+        yield { content: "Partial", done: false }
+      }
+
+      throw new Error("Connection error.")
+    })
+    const generation = generate("run-1")
+
+    for (let retry = 1; retry <= maxProviderRetries; retry += 1) {
+      await vi.waitFor(async () => {
+        expect((await getRun("run-1"))?.continuationPrompt).toMatchObject({
+          attempt: retry,
+        })
+      })
+      await handleChatMessageRunAnswer(ctx, "run-1", continuationAnswerContinue)
+    }
+    await generation
+
+    expect(mocks.chat).toHaveBeenCalledTimes(maxProviderRetries + 1)
+    expect(await getRun("run-1")).toMatchObject({
+      assistantMessages: [],
+      error: "Connection error.",
+      status: "failed",
+    })
+  })
 })
 
 describe("an empty reply", () => {

@@ -473,8 +473,17 @@ export function toConversationMessages(
 
   const toolMessages = message.tools.map((tool, toolIndex): ChatToolMessage => {
     // Providers refuse a tool call without a result, e.g. one cut off when the
-    // extension was reloaded.
-    const result = tool.result ?? interruptedToolResult
+    // extension was reloaded, or a question stopped before the user answered.
+    const isUnansweredQuestion =
+      tool.status === "failed" &&
+      typeof tool.result === "object" &&
+      tool.result !== null &&
+      "awaitingInput" in tool.result &&
+      tool.result.awaitingInput === true
+    const result =
+      tool.result === null || isUnansweredQuestion
+        ? interruptedToolResult
+        : tool.result
     const kept = elidedTools?.get(tool)
 
     return {

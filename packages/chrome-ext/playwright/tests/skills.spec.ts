@@ -401,6 +401,48 @@ test.describe("Skills settings", () => {
     expect(state.userSkills.at(-1)?.name).toBe("imported-skill")
   })
 
+  test("imports multiline YAML fields and reports invalid YAML", async ({
+    sidepanelPage,
+  }) => {
+    setupSkillsMocks(sidepanelPage)
+    const page = sidepanelPage.page
+
+    await sidepanelPage.open()
+    await openSettings(page, "Skills")
+    await page.getByTestId("new-skill").click()
+
+    await page.getByTestId("skill-file-input").setInputFiles({
+      buffer: Buffer.from(
+        "---\nname: yaml-skill\ndescription: First line\n  second line\ntags:\n- a\n- b\n---\n\n1. Run step\n",
+      ),
+      mimeType: "text/markdown",
+      name: "SKILL.md",
+    })
+
+    await expect(page.getByTestId("skill-name-input")).toHaveValue("yaml-skill")
+    await expect(page.getByTestId("skill-description-input")).toHaveValue(
+      "First line second line",
+    )
+    await expect(page.getByTestId("skill-instructions-input")).toHaveValue(
+      "1. Run step",
+    )
+
+    await page.getByTestId("skill-file-input").setInputFiles({
+      buffer: Buffer.from(
+        '---\nname: "unclosed\ndescription: broken\n---\nBody',
+      ),
+      mimeType: "text/markdown",
+      name: "broken.md",
+    })
+
+    const importError = page.getByTestId("skill-import-error")
+    await expect(importError).toBeVisible()
+    await expect(importError).toContainText(
+      "The front matter at the top of the file has invalid YAML. Fix it or check the file format, then import again.",
+    )
+    await expect(page.getByTestId("skill-name-input")).toHaveValue("yaml-skill")
+  })
+
   test("confirms skill deletion and removes it from workspace selections", async ({
     sidepanelPage,
   }) => {
