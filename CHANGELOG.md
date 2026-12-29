@@ -1,3 +1,13 @@
+# [2.8.0](https://github.com/sdv43/pilot43/compare/v2.7.0...v2.8.0) (2026-12-29)
+
+### Bug Fixes
+
+- context report, provider retries, skill import, and KaTeX CSS ([2dd4795](https://github.com/sdv43/pilot43/commit/2dd479507b8638ad352518415c4a990a7dc3ffe4))
+
+### Features
+
+- add initial seed data for testing including workspaces, chats, message runs, and mock API handlers ([a0989f8](https://github.com/sdv43/pilot43/commit/a0989f828333ba1bbd90568243d6bf6027a0d31a))
+
 # [2.7.0](https://github.com/sdv43/pilot43/compare/v2.6.0...v2.7.0) (2026-12-26)
 
 ### Features
