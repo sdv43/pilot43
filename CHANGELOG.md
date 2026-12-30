@@ -1,3 +1,9 @@
+# [2.9.0](https://github.com/sdv43/pilot43/compare/v2.8.0...v2.9.0) (2026-12-30)
+
+### Features
+
+- remove skill-creator and hide built-in skills category ([27ca44e](https://github.com/sdv43/pilot43/commit/27ca44e1db1b823339d00f0f1fbc0ce5550119c3))
+
 # [2.8.0](https://github.com/sdv43/pilot43/compare/v2.7.0...v2.8.0) (2026-12-29)
 
 ### Bug Fixes
