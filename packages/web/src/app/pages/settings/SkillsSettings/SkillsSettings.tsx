@@ -12,7 +12,7 @@ import { SkillRow } from "./components/SkillRow"
 import s from "./SkillsSettings.module.css"
 import { filterSkills, getSkillUsageLabel } from "./utils"
 
-/** `/settings/skills` — My skills (editable) and Built-in skills (read-only). */
+/** `/settings/skills` — user skills (editable). Built-in category is temporarily hidden. */
 export function SkillsSettings() {
   const navigate = useNavigate()
   const { data: skills = [] } = useSkillGet()
@@ -20,9 +20,7 @@ export function SkillsSettings() {
   const [query, setQuery] = useState("")
 
   const userSkills = skills.filter((skill) => !skill.builtin)
-  const builtin = skills.filter((skill) => skill.builtin)
   const visibleUserSkills = filterSkills(userSkills, query)
-  const visibleBuiltin = filterSkills(builtin, query)
   const openNewSkill = () => void navigate(paths.settingsNew("skills"))
 
   return (
@@ -92,30 +90,6 @@ export function SkillsSettings() {
           </div>
         )}
       </section>
-
-      {visibleBuiltin.length > 0 ? (
-        <section
-          aria-labelledby="settings-builtin-skills"
-          className={s.section}
-        >
-          <SectionHeader
-            id="settings-builtin-skills"
-            title={`Built-in · ${builtin.length}`}
-          />
-          <Card>
-            {visibleBuiltin.map((skill) => (
-              <SkillRow
-                key={skill.id}
-                skill={skill}
-                usageLabel={getSkillUsageLabel(skill, workspaces)}
-                onOpen={() =>
-                  void navigate(paths.settingsItem("skills", skill.id))
-                }
-              />
-            ))}
-          </Card>
-        </section>
-      ) : null}
     </div>
   )
 }

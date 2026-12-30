@@ -155,7 +155,6 @@ export const scenarioHierarchy: Record<string, ScenarioHierarchyEntry> = {
   },
   "skills-edit": { parent: "skills-list", subgroup: "Редактирование" },
   "skills-delete": { parent: "skills-list", subgroup: "Редактирование" },
-  "skills-builtin": { parent: "skills-list", subgroup: "Варианты списка" },
   "skills-empty": { parent: "skills-list", subgroup: "Варианты списка" },
 
   // Context Report

@@ -14,7 +14,6 @@ import type {
 } from "@pilot43/protocol"
 
 import {
-  builtinSkill,
   chats,
   mcpServers,
   messageRuns,
@@ -52,7 +51,7 @@ export function createDefaultSeed(): MockSeed {
     models,
     prompts,
     providers,
-    skills: [...skills, builtinSkill],
+    skills,
     tools,
     workspaces,
   })

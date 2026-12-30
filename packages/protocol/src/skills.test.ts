@@ -11,11 +11,9 @@ import {
   parseSkillMarkdown,
   setAllSkillsInSelection,
   setEnableNewSkillsInSelection,
-  skillDescriptionMaxLength,
   skillImportBodyErrorReason,
   skillImportFrontmatterErrorReason,
   skillImportYamlErrorReason,
-  skillNamePattern,
   toggleSkillInSelection,
 } from "./skills"
 
@@ -156,16 +154,8 @@ describe("workspace skill selection", () => {
     expect(countWorkspacesUsingSkill(workspaces, "s2")).toBe(2)
   })
 
-  it("ships a read-only built-in skill-creator skill with a valid slug", () => {
-    expect(builtinSkills.length).toBeGreaterThan(0)
-    for (const skill of builtinSkills) {
-      expect(skill.builtin).toBe(true)
-      expect(skillNamePattern.test(skill.name)).toBe(true)
-      expect(skill.description.length).toBeLessThanOrEqual(
-        skillDescriptionMaxLength,
-      )
-      expect(skill.instructions.length).toBeGreaterThan(0)
-    }
+  it("ships no built-in skills while they are hidden", () => {
+    expect(builtinSkills).toEqual([])
   })
 })
 

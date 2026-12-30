@@ -1,3 +1,5 @@
+import type { Skill } from "@pilot43/protocol"
+
 import { builtinSkills } from "@pilot43/protocol"
 import { beforeEach, describe, expect, it } from "vitest"
 
@@ -87,17 +89,28 @@ describe("load_skill tool", () => {
   it("loads built-in skills and refuses unknown names or bad arguments", async () => {
     const workspace = await store.createWorkspace({ name: "Work" })
     const chat = await createChatInWorkspace(workspace.id)
-    const builtin = builtinSkills[0]
+    const builtin: Skill = {
+      builtin: true,
+      description: "Built-in test skill",
+      id: "builtin-test",
+      instructions: "# Built-in\n\n1. Do things.",
+      name: "builtin-test",
+    }
 
-    const builtinResult = await executeLoadSkillTool(
-      { name: builtin.name },
-      chat.id,
-      store,
-    )
-    expect(builtinResult).toMatchObject({
-      instructions: builtin.instructions,
-      ok: true,
-    })
+    builtinSkills.push(builtin)
+    try {
+      const builtinResult = await executeLoadSkillTool(
+        { name: builtin.name },
+        chat.id,
+        store,
+      )
+      expect(builtinResult).toMatchObject({
+        instructions: builtin.instructions,
+        ok: true,
+      })
+    } finally {
+      builtinSkills.pop()
+    }
 
     const missing = await executeLoadSkillTool(
       { name: "does-not-exist" },

@@ -1,3 +1,5 @@
+import type { Skill } from "@pilot43/protocol"
+
 import {
   builtinSkills,
   isSkillEnabledInWorkspace,
@@ -34,8 +36,16 @@ const validInput = {
   name: "release-notes",
 }
 
+const testBuiltin: Skill = {
+  builtin: true,
+  description: "Built-in test skill",
+  id: "builtin-test",
+  instructions: "# Built-in\n\n1. Do things.",
+  name: "builtin-test",
+}
+
 describe("skill handlers", () => {
-  it("lists user skills sorted by name, then built-in skills", async () => {
+  it("lists user skills sorted by name", async () => {
     await handleSkillCreate(ctx, { ...validInput, name: "zeta-skill" })
     await handleSkillCreate(ctx, { ...validInput, name: "alpha-skill" })
 
@@ -44,7 +54,6 @@ describe("skill handlers", () => {
     expect(all.map((skill) => skill.name)).toEqual([
       "alpha-skill",
       "zeta-skill",
-      ...builtinSkills.map((skill) => skill.name),
     ])
     expect(all.filter((skill) => !skill.builtin)).toHaveLength(2)
   })
@@ -104,12 +113,18 @@ describe("skill handlers", () => {
     await expect(handleSkillCreate(ctx, validInput)).rejects.toThrow(
       skillDuplicateNameError,
     )
-    await expect(
-      handleSkillCreate(ctx, {
-        ...validInput,
-        name: builtinSkills[0].name,
-      }),
-    ).rejects.toThrow(skillDuplicateNameError)
+
+    builtinSkills.push(testBuiltin)
+    try {
+      await expect(
+        handleSkillCreate(ctx, {
+          ...validInput,
+          name: testBuiltin.name,
+        }),
+      ).rejects.toThrow(skillDuplicateNameError)
+    } finally {
+      builtinSkills.pop()
+    }
 
     // Updating a skill without renaming it is allowed; renaming to another's name is not.
     await expect(
@@ -121,17 +136,20 @@ describe("skill handlers", () => {
   })
 
   it("refuses to update or delete built-in skills", async () => {
-    const builtin = builtinSkills[0]
-
-    await expect(handleSkillUpdate(ctx, builtin)).rejects.toThrow(
-      skillBuiltinReadonlyError,
-    )
-    await expect(handleSkillDelete(ctx, builtin.id)).rejects.toThrow(
-      skillBuiltinReadonlyError,
-    )
-    await expect(
-      handleSkillUpdate(ctx, { ...builtin, id: "fake-id" }),
-    ).rejects.toThrow()
+    builtinSkills.push(testBuiltin)
+    try {
+      await expect(handleSkillUpdate(ctx, testBuiltin)).rejects.toThrow(
+        skillBuiltinReadonlyError,
+      )
+      await expect(handleSkillDelete(ctx, testBuiltin.id)).rejects.toThrow(
+        skillBuiltinReadonlyError,
+      )
+      await expect(
+        handleSkillUpdate(ctx, { ...testBuiltin, id: "fake-id" }),
+      ).rejects.toThrow()
+    } finally {
+      builtinSkills.pop()
+    }
   })
 
   it("removes deleted skill ids from workspace selections only where stored", async () => {

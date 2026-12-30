@@ -23,26 +23,10 @@ export const skillInstructionsRequiredError = "Add instructions for the model."
 export const skillBuiltinReadonlyError = "Built-in skills cannot be changed"
 
 /**
- * Built-in skills that ship with the extension. Hardcoded (never persisted),
- * listed in Settings → Skills and read-only for users.
+ * Built-in skills that ship with the extension. Hardcoded (never persisted).
+ * Currently empty: skill-creator was removed and built-in skills are hidden.
  */
-export const builtinSkills: Skill[] = [
-  {
-    builtin: true,
-    description:
-      "Helps you write a new skill from a chat. Use when asked to create or improve a skill.",
-    id: "builtin-skill-creator",
-    instructions: [
-      "# Skill creator",
-      "",
-      "1. Ask what the skill should do and when to use it.",
-      "2. Propose a name and description.",
-      "3. Draft the instructions as short, numbered steps.",
-      "4. Show the draft and ask for changes before saving.",
-    ].join("\n"),
-    name: "skill-creator",
-  },
-]
+export const builtinSkills: Skill[] = []
 
 const defaultSelection: WorkspaceSkillSelection = {
   disabled: [],

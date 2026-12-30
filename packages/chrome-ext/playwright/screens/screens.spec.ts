@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test"
 
 import { test } from "../fixtures"
-import { builtinSkill, seedMocks, skills, workspaces } from "./seed"
+import { seedMocks, skills, workspaces } from "./seed"
 
 /** `SCREENS_THEME=dark` renders the dark theme into `screens-dark`. */
 const theme = process.env.SCREENS_THEME === "dark" ? "dark" : "light"
@@ -212,7 +212,7 @@ test("skills screens", async ({ sidepanelPage }) => {
   }
 
   const skillIds = skills.map((skill) => skill.id)
-  const enabledIds = [skills[0].id, skills[1].id, builtinSkill.id]
+  const enabledIds = [skills[0].id, skills[1].id]
 
   const productResearch = {
     ...workspaces[0],
@@ -312,10 +312,6 @@ test("skills screens", async ({ sidepanelPage }) => {
   await skillShot("skills-04-delete")
   await page.keyboard.press("Escape")
 
-  // 8 · Built-in skill
-  await page.goto(`${base()}#/settings/skills/${builtinSkill.id}`)
-  await skillShot("skills-08-builtin")
-
   // 5 · Edit workspace
   await page.goto(`${base()}#/settings/workspaces/w1`)
   await skillShot("skills-05-edit-workspace")
@@ -329,8 +325,8 @@ test("skills screens", async ({ sidepanelPage }) => {
   await page.getByTestId("workspace-mcp-row").click()
   await skillShot("skills-07-workspace-mcp")
 
-  // 9 · No skills yet (user skills list is empty; built-in stays)
-  mocks.skillGet = async () => [builtinSkill]
+  // 9 · No skills yet (user skills list is empty)
+  mocks.skillGet = async () => []
   await page.goto(`${base()}#/settings/skills`)
   await page.reload()
   await skillShot("skills-09-no-skills")

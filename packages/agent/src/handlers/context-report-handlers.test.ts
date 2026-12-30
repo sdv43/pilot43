@@ -2,11 +2,11 @@ import type {
   Chat,
   ContextReportQuery,
   MessageRun,
+  Skill,
   Workspace,
 } from "@pilot43/protocol"
 
 import {
-  builtinSkills,
   getToolResultImages,
   serializeUserMessageContent,
 } from "@pilot43/protocol"
@@ -130,7 +130,7 @@ function setupContext(options: {
   ctx.store.getAppSettings.mockResolvedValue({ id: "app" })
   ctx.store.getModelProviderById.mockResolvedValue(undefined)
   ctx.store.getAllPrompts.mockResolvedValue([])
-  ctx.store.getAllSkills.mockResolvedValue([])
+  ctx.store.getAllSkills.mockResolvedValue([userSkillFixture])
 
   ctx.toolset = {
     providers: [
@@ -151,6 +151,14 @@ function setupContext(options: {
   }
 
   return ctx
+}
+
+const userSkillFixture: Skill = {
+  builtin: false,
+  description: "Turn PRs into release notes",
+  id: "skill-release-notes",
+  instructions: "# Release notes\n\n1. Collect PRs.",
+  name: "release-notes",
 }
 
 function baseQuery(
@@ -271,7 +279,7 @@ describe("context report handlers", () => {
       [
         "You are Pilot43, a browser assistant.",
         '<tool_instructions source="mcp__github">\nUse github tools carefully.\n</tool_instructions>',
-        `<available_skills>\n${buildSkillsCatalogText(builtinSkills)}\n</available_skills>`,
+        `<available_skills>\n${buildSkillsCatalogText([userSkillFixture])}\n</available_skills>`,
         "<workspace_instructions>\nAlways answer briefly.\n</workspace_instructions>",
       ].join("\n\n"),
     )
@@ -281,7 +289,7 @@ describe("context report handlers", () => {
     )
     expect(section.sources[1]?.innerText).toBe("Use github tools carefully.")
     expect(section.sources[2]?.innerText).toBe(
-      buildSkillsCatalogText(builtinSkills),
+      buildSkillsCatalogText([userSkillFixture]),
     )
     expect(section.sources[3]?.innerText).toBe("Always answer briefly.")
     expect(

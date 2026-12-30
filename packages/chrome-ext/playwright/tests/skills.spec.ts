@@ -161,7 +161,7 @@ function setupSkillsMocks(
     )
     return workspace
   }
-  mocks.skillGet = async () => [...state.userSkills, builtinSkillCreator]
+  mocks.skillGet = async () => [...state.userSkills]
   mocks.skillCreate = async (skill) => {
     const created = {
       ...skill,
@@ -220,7 +220,7 @@ test.describe("Skills settings", () => {
     const builtin = page.getByRole("region", { name: /Built-in/i })
 
     await expect(mySkills.getByTestId("skill-row")).toHaveCount(4)
-    await expect(builtin.getByTestId("skill-row")).toHaveCount(1)
+    await expect(builtin).toHaveCount(0)
 
     await expect(
       mySkills.getByTestId("skill-row").filter({ hasText: "pr-review" }),
@@ -239,10 +239,10 @@ test.describe("Skills settings", () => {
 
     await page.getByLabel("Search skills").fill("transcript")
     await expect(mySkills.getByTestId("skill-row")).toHaveCount(1)
-    await expect(builtin.getByTestId("skill-row")).toHaveCount(0)
+    await expect(builtin).toHaveCount(0)
   })
 
-  test("shows the empty My skills state while Built-in skills remain", async ({
+  test("shows the empty My skills state when user skills list is empty", async ({
     sidepanelPage,
   }) => {
     setupSkillsMocks(sidepanelPage, { userSkills: [] })
@@ -257,9 +257,7 @@ test.describe("Skills settings", () => {
     await expect(page.getByTestId("skills-empty-state")).toContainText(
       "Teach the assistant a repeatable task. Write a skill or import a SKILL.md file.",
     )
-    await expect(
-      page.getByRole("region", { name: /Built-in/i }).getByTestId("skill-row"),
-    ).toHaveCount(1)
+    await expect(page.getByRole("region", { name: /Built-in/i })).toHaveCount(0)
 
     await page.getByTestId("empty-new-skill").click()
     await expect(page).toHaveURL(/#\/settings\/skills\/new$/)
@@ -284,7 +282,7 @@ test.describe("Skills settings", () => {
     await page.getByTestId("skill-save").click()
 
     await expect(page).toHaveURL(/#\/settings\/skills$/)
-    await expect(page.getByTestId("skill-row")).toHaveCount(6)
+    await expect(page.getByTestId("skill-row")).toHaveCount(5)
     expect(state.userSkills.at(-1)).toMatchObject({
       description: "Summarise weekly updates",
       name: "weekly-digest",
@@ -337,13 +335,6 @@ test.describe("Skills settings", () => {
     expect(state.userSkills).toHaveLength(4)
 
     await page.getByTestId("skill-name-input").fill("release-notes")
-    await page.getByTestId("skill-save").click()
-    await expect(
-      page.getByText("A skill with this name already exists"),
-    ).toBeVisible()
-
-    // Built-in names also count as taken.
-    await page.getByTestId("skill-name-input").fill("skill-creator")
     await page.getByTestId("skill-save").click()
     await expect(
       page.getByText("A skill with this name already exists"),
@@ -476,36 +467,24 @@ test.describe("Skills settings", () => {
     ).not.toContain("skill-release-notes")
   })
 
-  test("opens a built-in skill read-only without Save or Delete", async ({
+  test("hides the Built-in category even if API returns built-in skills", async ({
     sidepanelPage,
   }) => {
-    setupSkillsMocks(sidepanelPage)
+    const state = setupSkillsMocks(sidepanelPage)
+    sidepanelPage.mocks.skillGet = async () => [
+      ...state.userSkills,
+      builtinSkillCreator,
+    ]
     const page = sidepanelPage.page
 
     await sidepanelPage.open()
     await openSettings(page, "Skills")
 
-    await page
-      .getByTestId("skill-row")
-      .filter({ hasText: "skill-creator" })
-      .click()
-
     await expect(
-      page.getByRole("heading", { name: "Built-in skill" }),
-    ).toBeVisible()
-    await expect(page.getByTestId("builtin-skill-banner")).toContainText(
-      "Built-in skills can’t be edited",
-    )
-    await expect(page.getByTestId("builtin-skill-banner")).toContainText(
-      "You can switch this skill off in each workspace.",
-    )
-    await expect(page.getByTestId("skill-save")).toHaveCount(0)
-    await expect(
-      page.getByRole("button", { name: "Delete", exact: true }),
-    ).toHaveCount(0)
-    await expect(
-      page.getByRole("textbox", { name: "Name", exact: true }),
-    ).toHaveAttribute("readonly", "")
+      page.getByRole("region", { name: /My skills/i }).getByTestId("skill-row"),
+    ).toHaveCount(4)
+    await expect(page.getByRole("region", { name: /Built-in/i })).toHaveCount(0)
+    await expect(page.getByText("skill-creator")).toHaveCount(0)
   })
 })
 
@@ -524,10 +503,10 @@ test.describe("Workspace skills and MCP subpages", () => {
       page.getByRole("heading", { name: "Edit workspace" }),
     ).toBeVisible()
     await expect(page.getByTestId("workspace-skills-row")).toContainText(
-      "3 of 5 skills on",
+      "2 of 4 skills on",
     )
     await expect(page.getByTestId("workspace-skills-row")).toContainText(
-      "pr-review, release-notes, skill-creator",
+      "pr-review, release-notes",
     )
     await expect(page.getByTestId("workspace-mcp-row")).toContainText(
       "3 of 4 servers on",
@@ -566,7 +545,7 @@ test.describe("Workspace skills and MCP subpages", () => {
 
     await expect(page).toHaveURL(/#\/settings\/workspaces\/w1$/)
     await expect(page.getByTestId("workspace-skills-row")).toContainText(
-      "4 of 5 skills on",
+      "3 of 4 skills on",
     )
 
     await page.getByTestId("workspace-save").click()
@@ -589,7 +568,7 @@ test.describe("Workspace skills and MCP subpages", () => {
     await page.getByRole("button", { name: "Cancel" }).click()
 
     await expect(page.getByTestId("workspace-skills-row")).toContainText(
-      "4 of 5 skills on",
+      "3 of 4 skills on",
     )
 
     // MCP subpage reuses server groups and permission controls.

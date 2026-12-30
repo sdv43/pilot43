@@ -1,12 +1,10 @@
-import { builtinSkill } from "@pilot43/web/testing/seed"
-
 import type { ScenarioDefinition } from "../types"
 
 export const skillsScenarios: ScenarioDefinition[] = [
   {
     id: "skills-list",
     title: "Скиллы — список",
-    description: "Пользовательские и встроенные скиллы.",
+    description: "Список пользовательских скиллов.",
     group: "skills",
     kind: "app",
     route: "/settings/skills",
@@ -47,16 +45,6 @@ export const skillsScenarios: ScenarioDefinition[] = [
     },
   },
   {
-    id: "skills-builtin",
-    title: "Встроенный скилл",
-    description: "Read-only просмотр встроенного skill-creator.",
-    group: "skills",
-    kind: "app",
-    route: `/settings/skills/${builtinSkill.id}`,
-    tags: ["builtin"],
-    readyTestId: "builtin-skill-banner",
-  },
-  {
     id: "skills-validation",
     title: "Ошибки валидации",
     description: "Некорректное имя скилла с точками и пробелами.",
@@ -91,15 +79,14 @@ export const skillsScenarios: ScenarioDefinition[] = [
   {
     id: "skills-empty",
     title: "Пока нет своих скиллов",
-    description:
-      "Пустой список пользовательских скиллов, остаётся только встроенный.",
+    description: "Пустой список пользовательских скиллов.",
     group: "skills",
     kind: "app",
     route: "/settings/skills",
     tags: ["empty"],
     readyTestId: "new-skill",
     overrides: {
-      skillGet: () => Promise.resolve([builtinSkill]),
+      skillGet: () => Promise.resolve([]),
     },
   },
 ]

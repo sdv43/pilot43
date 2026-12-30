@@ -466,22 +466,6 @@ export const prompts: Prompt[] = [
   },
 ]
 
-export const builtinSkill: Skill = {
-  builtin: true,
-  description:
-    "Helps you write a new skill from a chat. Use when asked to create or improve a skill.",
-  id: "builtin-skill-creator",
-  instructions: [
-    "# Skill creator",
-    "",
-    "1. Ask what the skill should do and when to use it.",
-    "2. Propose a name and description.",
-    "3. Draft the instructions as short, numbered steps.",
-    "4. Show the draft and ask for changes before saving.",
-  ].join("\n"),
-  name: "skill-creator",
-}
-
 export const skills: Skill[] = [
   {
     builtin: false,
@@ -620,7 +604,7 @@ export function seedMocks(mocks: MockedApi) {
           },
         ]
   mocks.promptGet = async () => prompts
-  mocks.skillGet = async () => [...skillList, builtinSkill]
+  mocks.skillGet = async () => [...skillList]
   mocks.skillCreate = async (skill) => {
     const created = { ...skill, builtin: false, id: `s-new-${Date.now()}` }
     skillList = [...skillList, created]
